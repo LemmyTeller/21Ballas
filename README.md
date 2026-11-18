@@ -122,6 +122,11 @@ Visibles par tous, gérés par Admin, N1 et N2. Vert : payé ; orange : échéan
 Un contrat peut être hebdomadaire (`hebdo`) : `echeance` et `paye` portent alors sur l'échéance en cours, et une fois celle-ci payée
 et passée, celle de la semaine suivante devient due (`echeanceCourante` dans `src/features/contrats/api.ts`), sans tâche planifiée.
 
+**Ardoises** (dans le même encart, sous les contrats) : ce que le groupe doit à une entreprise, au fil des commandes. `ardoises`
+garde le nom et le solde dû ; chaque commande l'augmente et chaque règlement (partiel ou total) le diminue, par incrément atomique,
+avec une ligne d'historique dans `mouvementsArdoise` (en ajout seul). Le stock n'est pas touché. Une ardoise soldée peut être
+supprimée ; son historique reste. Fonctions dans `src/features/contrats/ardoises.ts`.
+
 ## Photos des véhicules et Carjacking
 
 Il n'y a pas d'API officielle des véhicules de GTA V. L'appli embarque un catalogue (`src/data/vehicules.json` : nom de spawn, nom français,

@@ -870,6 +870,41 @@ service cloud.firestore {
         && (gereLeGroupe() || resource.data.creeParUid == request.auth.uid || resource.data.membreUid == request.auth.uid);
     }
 
+    // Ardoises : ce que le groupe doit à une entreprise. Le solde bouge à chaque commande ou règlement ; le stock
+    // n'est pas touché.
+    match /ardoises/{id} {
+      allow read: if isValide();
+      allow create, update: if gereLeGroupe()
+        && request.resource.data.keys().hasOnly(['nom', 'solde', 'createdAt', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['nom', 'solde', 'createdAt', 'updatedAt'])
+        && shortString(request.resource.data.nom, 60)
+        && request.resource.data.nom.size() > 0
+        && request.resource.data.solde is number
+        && request.resource.data.solde >= 0
+        && request.resource.data.solde <= 1000000000000
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if gereLeGroupe();
+    }
+
+    // Historique des ardoises : commandes et règlements, en ajout seul
+    match /mouvementsArdoise/{id} {
+      allow read: if isValide();
+      allow create: if gereLeGroupe()
+        && request.resource.data.keys().hasOnly(
+             ['ardoiseId', 'ardoiseNom', 'type', 'montant', 'note', 'parUid', 'createdAt'])
+        && request.resource.data.keys().hasAll(
+             ['ardoiseId', 'ardoiseNom', 'type', 'montant', 'note', 'parUid', 'createdAt'])
+        && request.resource.data.ardoiseId is string
+        && shortString(request.resource.data.ardoiseNom, 60)
+        && request.resource.data.type in ['commande', 'reglement']
+        && request.resource.data.montant is number
+        && request.resource.data.montant > 0
+        && shortString(request.resource.data.note, 200)
+        && request.resource.data.parUid == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
     match /contrats/{id} {
       allow read: if isValide();
       allow create: if gereLeGroupe()

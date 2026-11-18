@@ -2,8 +2,12 @@ import { useState } from 'react'
 import { Button, Card, Chargement, ErrorMessage } from '../../components/ui'
 import { formatPrix } from '../../lib/format'
 import { useMaintenant } from '../../lib/presence'
-import { peutGererLeGroupe } from '../../lib/roles'
+import { nomAffiche, peutGererLeGroupe } from '../../lib/roles'
 import type { Contrat, Membre } from '../../types'
+import { useMembres } from '../members/useMembres'
+import { usePartenaires } from '../tarifs/usePartenaires'
+import { ArdoiseModal } from './ArdoiseModal'
+import { useArdoises, useMouvementsArdoise } from './ardoises'
 import { echeanceCourante, etatContrat, marquerPaye, type EtatContrat } from './api'
 import { ContratModal } from './ContratModal'
 import { useContrats } from './useContrats'
@@ -39,6 +43,20 @@ export function Contrats({ membre }: { membre: Membre }) {
     .map((contrat) => ({ contrat, ...echeanceCourante(contrat, maintenant) }))
     .sort((a, b) => Number(a.paye) - Number(b.paye) || a.echeance - b.echeance)
   const reste = tries.filter((c) => !c.paye).reduce((total, c) => total + c.contrat.montant, 0)
+
+  // Ardoises : les plus lourdes d'abord, les soldées à la fin
+  const ardoises = useArdoises()
+  const mouvements = useMouvementsArdoise()
+  const membres = useMembres()
+  const partenaires = usePartenaires()
+  // id de l'ardoise ouverte, 'nouvelle' pour en ouvrir une, null : fenêtre fermée
+  const [ardoiseOuverte, setArdoiseOuverte] = useState<string | null>(null)
+  const ardoisesTriees = [...ardoises.data].sort((a, b) => b.solde - a.solde || a.nom.localeCompare(b.nom, 'fr'))
+  const totalArdoises = ardoises.data.reduce((total, a) => total + Math.max(0, a.solde), 0)
+  // Entreprises de l'Annuaire d'abord, puis les autres organisations, pour proposer un nom à l'ouverture
+  const entreprises = [...partenaires.data]
+    .sort((a, b) => Number(b.type === 'entreprise') - Number(a.type === 'entreprise') || a.nom.localeCompare(b.nom, 'fr'))
+    .map((p) => p.nom)
 
   return (
     <Card
@@ -108,7 +126,66 @@ export function Contrats({ membre }: { membre: Membre }) {
           </p>
         </>
       )}
+      {/* Ardoises : ce que le groupe doit à une entreprise, au fil des commandes et des règlements */}
+      <div className="mt-4 border-t border-zinc-800 pt-3">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-zinc-100">Ardoises</h3>
+          {estGrade && (
+            <button
+              type="button"
+              className="text-xs font-medium text-purple-300 hover:underline"
+              onClick={() => setArdoiseOuverte('nouvelle')}
+            >
+              + Ardoise
+            </button>
+          )}
+        </div>
+        <ErrorMessage>{ardoises.error ?? mouvements.error}</ErrorMessage>
+        {ardoises.loading ? (
+          <Chargement />
+        ) : ardoisesTriees.length === 0 ? (
+          <p className="text-sm text-zinc-500">Aucune ardoise ouverte.</p>
+        ) : (
+          <>
+            <ul className="space-y-1">
+              {ardoisesTriees.map((a) => (
+                <li key={a.id}>
+                  <button
+                    type="button"
+                    title="Historique, commande ou règlement"
+                    className="flex w-full items-baseline justify-between gap-2 rounded-md px-2 py-1 text-left text-sm hover:bg-zinc-800"
+                    onClick={() => setArdoiseOuverte(a.id)}
+                  >
+                    <span className="min-w-0 truncate font-medium text-zinc-100">{a.nom}</span>
+                    <span
+                      className={`font-semibold whitespace-nowrap tabular-nums ${a.solde > 0 ? 'text-red-400' : 'text-emerald-400'}`}
+                    >
+                      {a.solde > 0 ? formatPrix(a.solde) : 'Soldée'}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 text-right text-sm text-zinc-400">
+              Total des ardoises :{' '}
+              <span className="font-semibold text-zinc-100 tabular-nums">{formatPrix(totalArdoises)}</span>
+            </p>
+          </>
+        )}
+      </div>
+
       {fenetre && <ContratModal contrat={fenetre.contrat} onClose={() => setFenetre(null)} />}
+      {ardoiseOuverte && (
+        <ArdoiseModal
+          ardoise={ardoises.data.find((a) => a.id === ardoiseOuverte)}
+          mouvements={mouvements.data.filter((m) => m.ardoiseId === ardoiseOuverte)}
+          entreprises={entreprises}
+          nomMembre={(uid) => nomAffiche(membres.data.find((m) => m.uid === uid))}
+          peutGerer={estGrade}
+          moiUid={membre.uid}
+          onClose={() => setArdoiseOuverte(null)}
+        />
+      )}
     </Card>
   )
 }

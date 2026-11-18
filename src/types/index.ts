@@ -284,6 +284,31 @@ export interface Saisie {
   updatedAt: Timestamp | null
 }
 
+// Ardoise ouverte chez une entreprise : ce que le groupe lui doit, au fil des commandes et des règlements.
+// Le stock n'est pas touché.
+export interface Ardoise {
+  id: string
+  // Nom de l'entreprise, saisi librement (proposé depuis l'Annuaire)
+  nom: string
+  // Montant dû à l'instant
+  solde: number
+  createdAt: Timestamp | null
+  updatedAt: Timestamp | null
+}
+
+// Ligne de l'historique d'une ardoise : une commande l'augmente, un règlement la diminue
+export interface MouvementArdoise {
+  id: string
+  ardoiseId: string
+  // Nom de l'entreprise au moment du mouvement : l'historique reste lisible si l'ardoise est supprimée
+  ardoiseNom: string
+  type: 'commande' | 'reglement'
+  montant: number
+  note: string
+  parUid: string
+  createdAt: Timestamp | null
+}
+
 // Somme que le groupe doit payer avant une échéance
 export interface Contrat {
   id: string
