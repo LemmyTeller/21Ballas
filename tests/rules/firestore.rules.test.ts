@@ -1271,6 +1271,15 @@ describe('annonces', () => {
     await assertFails(updateDoc(a1('violet'), { titre: '' }))
     await assertFails(updateDoc(a1('n2'), { auteurUid: 'n2' }))
   })
+  it('chacun met ou retire son propre j’aime, et seulement le sien', async () => {
+    const a1 = (uid: string) => doc(dbDe(uid), 'annonces', 'a1')
+    await assertSucceeds(updateDoc(a1('noir'), { likes: ['noir'] }))
+    await assertSucceeds(updateDoc(a1('n1'), { likes: ['noir', 'n1'] }))
+    await assertFails(updateDoc(a1('noir'), { likes: ['noir', 'n1', 'violet'] }))
+    await assertFails(updateDoc(a1('noir'), { likes: ['noir'] }))
+    await assertSucceeds(updateDoc(a1('noir'), { likes: ['n1'] }))
+    await assertFails(updateDoc(a1('attente'), { likes: ['n1', 'attente'] }))
+  })
   it('un N2 supprime l’annonce d’un autre', async () => {
     await assertSucceeds(deleteDoc(doc(dbDe('n2'), 'annonces', 'a1')))
   })

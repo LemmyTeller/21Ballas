@@ -1059,6 +1059,20 @@ service cloud.firestore {
         && request.resource.data.titre.size() > 0
         && shortString(request.resource.data.contenu, 4000);
 
+      // J'aime : tout membre validé ajoute ou retire le sien, et seulement le sien
+      allow update: if isValide()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes'])
+        && request.resource.data.likes is list
+        && request.resource.data.likes.size() <= 200
+        && (
+          (request.resource.data.likes.toSet().difference(resource.data.get('likes', []).toSet())
+             == [request.auth.uid].toSet()
+           && resource.data.get('likes', []).toSet().difference(request.resource.data.likes.toSet()).size() == 0)
+          || (resource.data.get('likes', []).toSet().difference(request.resource.data.likes.toSet())
+                == [request.auth.uid].toSet()
+              && request.resource.data.likes.toSet().difference(resource.data.get('likes', []).toSet()).size() == 0)
+        );
+
       allow delete: if gereLeGroupe()
         || (gereLeGroupe() && resource.data.auteurUid == request.auth.uid);
     }

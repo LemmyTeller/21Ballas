@@ -489,6 +489,8 @@ export interface Annonce {
   auteurUid: string
   auteurNom: string
   createdAt: Timestamp | null
+  // Membres qui ont mis un « j'aime » ; absent tant que personne n'a aimé
+  likes?: string[]
 }
 
 export type LogAction = 'validation' | 'refus' | 'changement_role' | 'revocation' | 'reintegration' | 'suppression'

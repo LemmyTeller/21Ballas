@@ -6,7 +6,7 @@ import { Biz } from '../features/accueil/Biz'
 import { Jardinage } from '../features/carte/Jardinage'
 import { Emplacement } from '../features/accueil/Emplacement'
 import { RecidivesEnCours } from '../features/amendes/RecidivesEnCours'
-import { supprimerAnnonce } from '../features/annonces/api'
+import { basculerJaime, supprimerAnnonce } from '../features/annonces/api'
 import { NouvelleAnnonceDialog } from '../features/annonces/NouvelleAnnonceDialog'
 import { useAnnonces } from '../features/annonces/useAnnonces'
 import { BlanchimentsEnCours } from '../features/blanchiment/BlanchimentsEnCours'
@@ -299,6 +299,7 @@ function Annonces({ membre, membres }: { membre: Membre; membres: Membre[] }) {
             membre={membre}
             // Nom RP actuel de l'auteur, jamais le nom enregistré avec l'annonce (il a pu précéder le nom RP)
             auteur={nomAffiche(membres.find((m) => m.uid === a.auteurUid))}
+            membres={membres}
           />
         ))}
       </div>
@@ -307,7 +308,63 @@ function Annonces({ membre, membres }: { membre: Membre; membres: Membre[] }) {
   )
 }
 
-function AnnonceItem({ annonce, membre, auteur }: { annonce: Annonce; membre: Membre; auteur: string }) {
+// « J'aime » d'une annonce : un clic le met ou l'enlève ; au survol, la liste de ceux qui ont aimé
+function Jaime({ annonce, moi, membres }: { annonce: Annonce; moi: Membre; membres: Membre[] }) {
+  const [erreur, setErreur] = useState(false)
+  const likes = annonce.likes ?? []
+  const aime = likes.includes(moi.uid)
+  const noms = likes.map((uid) => nomAffiche(membres.find((m) => m.uid === uid)))
+
+  return (
+    <div className="group relative shrink-0">
+      <button
+        type="button"
+        aria-pressed={aime}
+        aria-label={aime ? 'Retirer mon j’aime' : 'J’aime'}
+        className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition-colors ${
+          aime ? 'border-purple-600 bg-purple-950/60 text-purple-100' : 'border-zinc-700 text-zinc-400 hover:bg-zinc-800'
+        } ${erreur ? 'border-red-700' : ''}`}
+        onClick={() => {
+          setErreur(false)
+          basculerJaime(annonce.id, moi.uid, !aime).catch(() => setErreur(true))
+        }}
+      >
+        <span aria-hidden="true" className={aime ? '' : 'opacity-60 grayscale'}>
+          💜
+        </span>
+        {likes.length > 0 && <span className="font-medium tabular-nums">{likes.length}</span>}
+      </button>
+      {/* Qui a aimé, au survol ou au focus */}
+      {noms.length > 0 && (
+        <div
+          role="tooltip"
+          className="pointer-events-none absolute right-0 bottom-full z-20 mb-1 hidden max-w-56 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs shadow-xl group-focus-within:block group-hover:block"
+        >
+          <p className="mb-0.5 text-zinc-400">Aimé par</p>
+          <ul className="space-y-0.5 text-zinc-100">
+            {noms.map((nom, i) => (
+              <li key={likes[i]} className="truncate">
+                {nom}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function AnnonceItem({
+  annonce,
+  membre,
+  auteur,
+  membres,
+}: {
+  annonce: Annonce
+  membre: Membre
+  auteur: string
+  membres: Membre[]
+}) {
   const [modification, setModification] = useState(false)
   // Menu « ⋯ », ancré sous son bouton
   const [menu, setMenu] = useState<{ droite: number; haut: number } | null>(null)
@@ -383,9 +440,12 @@ function AnnonceItem({ annonce, membre, auteur }: { annonce: Annonce; membre: Me
         <NouvelleAnnonceDialog membre={membre} annonce={annonce} onClose={() => setModification(false)} />
       )}
       {annonce.contenu && <p className="mt-1 text-sm whitespace-pre-wrap text-zinc-300">{annonce.contenu}</p>}
-      <p className="mt-1 text-xs text-zinc-500">
-        {auteur} · {formatDate(annonce.createdAt, true)}
-      </p>
+      <div className="mt-1 flex items-center justify-between gap-3">
+        <p className="text-xs text-zinc-500">
+          {auteur} · {formatDate(annonce.createdAt, true)}
+        </p>
+        <Jaime annonce={annonce} moi={membre} membres={membres} />
+      </div>
     </article>
   )
 }
