@@ -75,8 +75,11 @@ export function Carte({
   pose,
   onClicCarte,
   onClicMarqueur,
+  taille = 'h-[calc(100svh-15rem)] min-h-96',
 }: {
   marqueurs: Marqueur[]
+  // Classes de hauteur du cadre (la tablette loge la carte dans son écran)
+  taille?: string
   // true : on attend un clic pour poser ou déplacer un point (curseur en croix)
   pose: boolean
   onClicCarte: (position: { x: number; y: number }) => void
@@ -155,7 +158,7 @@ export function Carte({
     // Les classes qui changent sont sur le cadre extérieur : Leaflet pose les siennes sur le conteneur de la carte,
     // et React les effacerait en réécrivant son attribut `class`.
     <div
-      className={`isolate h-[calc(100svh-15rem)] min-h-96 w-full overflow-hidden rounded-xl border border-zinc-800 ${
+      className={`isolate ${taille} w-full overflow-hidden rounded-xl border border-zinc-800 ${
         // `!` : la feuille de style de Leaflet, hors couches Tailwind, l'emporterait sinon
         pose ? '[&_.leaflet-grab]:cursor-crosshair! [&_.leaflet-interactive]:cursor-crosshair!' : ''
       }`}

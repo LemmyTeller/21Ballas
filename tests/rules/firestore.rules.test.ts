@@ -13,9 +13,11 @@ import {
   doc,
   getDoc,
   getDocs,
+  query,
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
   writeBatch,
 } from 'firebase/firestore'
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
@@ -1414,5 +1416,94 @@ describe('tablette', () => {
     await assertSucceeds(updateDoc(doc(dbDe('noir'), 'tabletteActivites', 'a1'), { active: false }))
     await assertSucceeds(getDoc(doc(dbDe('noir'), 'tablettePrive', 'config')))
     await assertFails(setDoc(doc(dbDe('noir'), 'tablettePrive', 'config'), { code: 'court', majAt: serverTimestamp() }))
+  })
+})
+
+describe('tablette : caisses', () => {
+  const caisse = (statut: string, clientUid: string | null) => ({
+    x: 0.5,
+    y: 0.5,
+    reference: '610',
+    quantite: 10,
+    note: '',
+    statut,
+    clientUid,
+    prisAt: null,
+    recupereeAt: null,
+    creeParUid: 'noir',
+    createdAt: new Date(),
+  })
+
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore()
+      await setDoc(doc(db, 'tabletteClients', 'pm'), {
+        nomRP: 'Diaz',
+        prenomRP: 'Carlos',
+        pseudo: '',
+        statut: 'accepte',
+        code: 'code-secret-1234',
+        createdAt: new Date(),
+      })
+      await setDoc(doc(db, 'tabletteClients', 'pm2'), {
+        nomRP: 'Ruiz',
+        prenomRP: 'Ana',
+        pseudo: '',
+        statut: 'accepte',
+        code: 'code-secret-1234',
+        createdAt: new Date(),
+      })
+      await setDoc(doc(db, 'tablette', 'etat'), {
+        activee: true,
+        ouverteJusqua: new Date(Date.now() + 3_600_000),
+        majParUid: 'noir',
+        majAt: new Date(),
+      })
+      await setDoc(doc(db, 'tabletteActivites', 'caisses'), { nom: 'Caisses', active: true, createdAt: new Date() })
+      await setDoc(doc(db, 'tabletteCaisses', 'libre'), caisse('disponible', null))
+      await setDoc(doc(db, 'tabletteCaisses', 'autre'), caisse('en_cours', 'pm2'))
+    })
+  })
+
+  it('un membre pose une caisse ; une petite main ne peut pas', async () => {
+    const nouvelle = { ...caisse('disponible', null), createdAt: serverTimestamp() }
+    await assertSucceeds(setDoc(doc(dbDe('noir'), 'tabletteCaisses', 'n1'), nouvelle))
+    await assertFails(setDoc(doc(dbDe('pm'), 'tabletteCaisses', 'n2'), { ...nouvelle, creeParUid: 'pm' }))
+    await assertFails(setDoc(doc(dbDe('noir'), 'tabletteCaisses', 'n3'), { ...nouvelle, statut: 'en_cours' }))
+  })
+
+  it('une petite main voit les caisses disponibles et les siennes, pas celles des autres', async () => {
+    const col = collection(dbDe('pm'), 'tabletteCaisses')
+    await assertSucceeds(getDocs(query(col, where('statut', '==', 'disponible'))))
+    await assertSucceeds(getDocs(query(col, where('clientUid', '==', 'pm'))))
+    await assertFails(getDocs(col))
+    await assertFails(getDoc(doc(dbDe('pm'), 'tabletteCaisses', 'autre')))
+    await assertFails(getDocs(collection(dbDe('pm'), 'pointsCarte')))
+  })
+
+  it('une petite main prend une caisse, y renonce ou la déclare récupérée', async () => {
+    const ref = doc(dbDe('pm'), 'tabletteCaisses', 'libre')
+    await assertFails(updateDoc(ref, { statut: 'en_cours', clientUid: 'pm2', prisAt: serverTimestamp() }))
+    await assertFails(updateDoc(ref, { statut: 'recuperee', recupereeAt: serverTimestamp() }))
+    await assertSucceeds(updateDoc(ref, { statut: 'en_cours', clientUid: 'pm', prisAt: serverTimestamp() }))
+    await assertSucceeds(updateDoc(ref, { statut: 'disponible', clientUid: null, prisAt: null }))
+    await assertSucceeds(updateDoc(ref, { statut: 'en_cours', clientUid: 'pm', prisAt: serverTimestamp() }))
+    await assertSucceeds(updateDoc(ref, { statut: 'recuperee', recupereeAt: serverTimestamp() }))
+    // La caisse d'une autre petite main n'est pas à elle
+    await assertFails(
+      updateDoc(doc(dbDe('pm'), 'tabletteCaisses', 'autre'), { statut: 'recuperee', recupereeAt: serverTimestamp() }),
+    )
+    await assertFails(deleteDoc(doc(dbDe('pm'), 'tabletteCaisses', 'autre')))
+  })
+
+  it('activité éteinte ou tablette offline : plus rien pour la petite main', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'tabletteActivites', 'caisses'), { active: false })
+    })
+    const col = collection(dbDe('pm'), 'tabletteCaisses')
+    await assertFails(getDocs(query(col, where('statut', '==', 'disponible'))))
+    await assertFails(
+      updateDoc(doc(dbDe('pm'), 'tabletteCaisses', 'libre'), { statut: 'en_cours', clientUid: 'pm', prisAt: serverTimestamp() }),
+    )
   })
 })

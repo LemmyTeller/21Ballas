@@ -1122,6 +1122,88 @@ service cloud.firestore {
       allow delete: if isValide();
     }
 
+    // ---- Activité Caisses de la tablette ----
+    // Les Ballas posent des caisses sur une carte ; une petite main acceptée les voit quand la tablette est en ligne
+    // et l'activité allumée (tabletteActivites/caisses). Elle ne voit que les caisses disponibles et les siennes :
+    // jamais les autres points de la carte, qui vivent dans pointsCarte.
+
+    function caissesOuvertes() {
+      return clientAccepte()
+        && tabletteEnLigne()
+        && exists(/databases/$(database)/documents/tabletteActivites/caisses)
+        && get(/databases/$(database)/documents/tabletteActivites/caisses).data.active == true;
+    }
+
+    function caisseValide(data) {
+      return data.keys().hasOnly(['x', 'y', 'reference', 'quantite', 'note', 'statut', 'clientUid', 'prisAt',
+                                  'recupereeAt', 'creeParUid', 'createdAt'])
+        && data.keys().hasAll(['x', 'y', 'reference', 'quantite', 'note', 'statut', 'clientUid', 'prisAt',
+                               'recupereeAt', 'creeParUid', 'createdAt'])
+        && data.x is number && data.x >= 0 && data.x <= 1
+        && data.y is number && data.y >= 0 && data.y <= 1
+        && shortString(data.reference, 30) && data.reference.size() > 0
+        && data.quantite is int && data.quantite >= 1 && data.quantite <= 10000
+        && shortString(data.note, 200)
+        && data.statut in ['disponible', 'en_cours', 'recuperee']
+        && (data.clientUid == null || data.clientUid is string);
+    }
+
+    match /tabletteCaisses/{id} {
+      allow read: if isValide()
+        || (caissesOuvertes()
+            && (resource.data.statut == 'disponible' || resource.data.clientUid == request.auth.uid));
+
+      allow create: if isValide()
+        && caisseValide(request.resource.data)
+        && request.resource.data.statut == 'disponible'
+        && request.resource.data.clientUid == null
+        && request.resource.data.prisAt == null
+        && request.resource.data.recupereeAt == null
+        && request.resource.data.creeParUid == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if
+        // Ballas : déplacer, corriger, remettre disponible
+        (
+          isValide()
+          && caisseValide(request.resource.data)
+          && request.resource.data.creeParUid == resource.data.creeParUid
+          && request.resource.data.createdAt == resource.data.createdAt
+        )
+        || (
+          caissesOuvertes()
+          && (
+            // La petite main prend la caisse en charge
+            (
+              resource.data.statut == 'disponible'
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['statut', 'clientUid', 'prisAt'])
+              && request.resource.data.statut == 'en_cours'
+              && request.resource.data.clientUid == request.auth.uid
+              && request.resource.data.prisAt == request.time
+            )
+            // Elle y renonce
+            || (
+              resource.data.statut == 'en_cours'
+              && resource.data.clientUid == request.auth.uid
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['statut', 'clientUid', 'prisAt'])
+              && request.resource.data.statut == 'disponible'
+              && request.resource.data.clientUid == null
+              && request.resource.data.prisAt == null
+            )
+            // Elle l'a récupérée
+            || (
+              resource.data.statut == 'en_cours'
+              && resource.data.clientUid == request.auth.uid
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['statut', 'recupereeAt'])
+              && request.resource.data.statut == 'recuperee'
+              && request.resource.data.recupereeAt == request.time
+            )
+          )
+        );
+
+      allow delete: if isValide();
+    }
+
     // ---- Tâches du groupe : lues et cochées par tous, gérées par les gradés ----
 
     match /taches/{id} {

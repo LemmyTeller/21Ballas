@@ -36,6 +36,8 @@ const LARGEURS: Record<string, string> = {
   // L'accueil porte beaucoup d'encarts : il s'étale presque sur toute la largeur de l'écran
   '/': 'max-w-[120rem]',
   '/bizness': 'max-w-[110rem]',
+  // La tablette se règle elle-même sur la hauteur de la fenêtre : rien ne doit la brider en largeur
+  '/tablette': 'max-w-none',
   '/lucky-wheel': 'max-w-7xl',
   '/tarifs': 'max-w-7xl',
   '/transactions': 'max-w-7xl',

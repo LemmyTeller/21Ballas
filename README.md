@@ -295,7 +295,15 @@ Interface partagée avec des **joueurs extérieurs** au groupe. Onglet **Tablett
   tombe offline toute seule, sans tâche planifiée ; elle ne se rallume que si un Ballas la remet en ligne
   (`src/features/tablette/api.ts`, `tabletteEnLigne` dans `firestore.rules`).
 - **Activités** (`tabletteActivites`) : allumées ou éteintes par les membres ; un joueur accepté ne peut les lire que quand
-  la tablette est en ligne. Leur contenu reste à définir.
+  la tablette est en ligne. Une activité intégrée a un id fixe et son application sur la tablette ; les autres ne sont
+  encore que des noms.
+- **Caisses** (activité intégrée, `tabletteActivites/caisses`) : dans l'onglet Tablette, les Ballas posent sur une carte
+  des caisses à récupérer (`tabletteCaisses` : position, 10 Graines de Weed par défaut, note). Sur la tablette, l'application
+  Caisses montre la carte : une petite main touche une caisse pour dire « je suis dessus » (plusieurs à la fois si elle
+  veut), puis la déclare récupérée. Statuts `disponible` → `en_cours` → `recuperee` ; les Ballas la remettent disponible,
+  la clôturent ou la suppriment. Une petite main ne lit que les caisses disponibles et les siennes (deux requêtes,
+  `useCaissesPetiteMain`), et seulement quand la tablette est en ligne et l'activité allumée. Les caisses ne sont pas des
+  points de l'onglet Map : `pointsCarte` reste fermé aux joueurs extérieurs.
 
 ## Données personnelles
 

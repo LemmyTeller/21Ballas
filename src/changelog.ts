@@ -8,6 +8,16 @@ export interface VersionEntry {
 // À chaque montée de version : ajouter une entrée en tête et reporter le numéro dans package.json.
 export const CHANGELOG: VersionEntry[] = [
   {
+    version: '2.0.0',
+    date: '2026-12-13',
+    changements: [
+      'Tablette : première activité, Caisses. Dans l’onglet Tablette, on pose sur une carte les caisses à récupérer (10 Graines de Weed par défaut).',
+      'Sur la tablette, l’application Caisses affiche la carte : la petite main touche une caisse pour dire qu’elle est dessus, puis valide qu’elle l’a récupérée. Elle peut en suivre plusieurs à la fois.',
+      'Côté Ballas, on voit qui s’occupe de chaque caisse ; une caisse récupérée se clôture, une caisse abandonnée se remet disponible.',
+      'L’onglet Tablette prend lui aussi l’allure d’une tablette : l’état sur l’écran d’accueil, puis une application par sujet (Joueurs, Activités, Caisses, Invitation), avec un badge pour les demandes en attente et les caisses récupérées.',
+    ],
+  },
+  {
     version: '1.24.0',
     date: '2026-12-13',
     changements: [

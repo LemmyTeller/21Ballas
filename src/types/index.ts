@@ -553,3 +553,25 @@ export interface ActiviteTablette {
   active: boolean
   createdAt: Timestamp | null
 }
+
+// Caisse à récupérer, posée par les Ballas sur la carte de l'activité Caisses de la tablette.
+// Une petite main la prend en charge (`en_cours`, elle peut en avoir plusieurs), puis déclare l'avoir récupérée.
+export type StatutCaisse = 'disponible' | 'en_cours' | 'recuperee'
+
+export interface CaisseTablette {
+  id: string
+  // Position en fraction de la carte, comme les points de l'onglet Map
+  x: number
+  y: number
+  // Contenu : un item du catalogue et sa quantité (10 Graines de Weed pour le moment)
+  reference: string
+  quantite: number
+  note: string
+  statut: StatutCaisse
+  // Petite main qui s'en occupe (uid de son compte de tablette) ; null tant que la caisse est disponible
+  clientUid: string | null
+  prisAt: Timestamp | null
+  recupereeAt: Timestamp | null
+  creeParUid: string
+  createdAt: Timestamp | null
+}

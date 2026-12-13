@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useMembre } from '../auth/AuthContext'
-import { Button, Card, Chargement, ErrorMessage, inputClass } from '../components/ui'
+import { Button, Chargement, ErrorMessage, inputClass } from '../components/ui'
 import { useMembres } from '../features/members/useMembres'
 import {
   basculerActivite,
@@ -16,36 +16,117 @@ import {
   supprimerActivite,
   supprimerClient,
 } from '../features/tablette/api'
+import { ID_ACTIVITE_CAISSES, ajouterActiviteCaisses, useCaisses } from '../features/tablette/caisses'
+import { CaissesBallas } from '../features/tablette/CaissesBallas'
 import { useActivitesTablette, useClientsTablette, useConfigTablette, useEtatTablette } from '../features/tablette/hooks'
 import { estPresent, useMaintenant } from '../lib/presence'
 import { estValide, formatDate, peutGererLeGroupe } from '../lib/roles'
+import { Appareil, Batterie, EnteteApp, IconeApp, Panneau, Reseau } from '../tablette/Appareil'
 import type { ClientTablette, Membre } from '../types'
 
-const heure = (t: number) => new Date(t).toLocaleTimeString('fr-FR', { timeStyle: 'short' })
+const heure = (t: number) => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
 
-// Onglet Tablette, côté Ballas : mise en ligne, lien d'invitation, joueurs extérieurs et activités
+// Applications de la tablette des Ballas
+type AppBallas = 'joueurs' | 'activites' | 'caisses' | 'invitation'
+
+const TITRES: Record<AppBallas, string> = {
+  joueurs: 'Joueurs extérieurs',
+  activites: 'Activités',
+  caisses: 'Caisses',
+  invitation: 'Invitation',
+}
+
+// Onglet Tablette, côté Ballas, habillé comme la tablette des joueurs : un écran d'accueil avec l'état de la
+// tablette, et une application par sujet (joueurs extérieurs, activités, caisses, lien d'invitation)
 export function Tablette() {
   const membre = useMembre()
   const membres = useMembres()
+  const clients = useClientsTablette()
+  const caisses = useCaisses()
+  const etat = useEtatTablette()
+  const maintenant = useMaintenant(15_000)
+  const [ouverte, setOuverte] = useState<AppBallas | null>(null)
   const [erreur, setErreur] = useState<string | null>(null)
   const action = (promesse: Promise<void>) => {
     setErreur(null)
     promesse.catch((e: Error) => setErreur(e.message))
   }
+  const valides = membres.data.filter((m) => estValide(m.role))
+  const activites = useActivitesTablette()
+  const enLigne = estEnLigne(etat.data, maintenant)
+
+  // Les petites mains ne voient les caisses que si l'activité est allumée et la tablette en ligne
+  const activiteCaisses = activites.data.find((a) => a.id === ID_ACTIVITE_CAISSES)
+  const bloquageCaisses = activites.loading
+    ? null
+    : !activiteCaisses
+      ? {
+          message: 'Les petites mains ne voient pas les caisses : l’activité Caisses n’existe pas encore sur la tablette.',
+          bouton: { label: 'Ajouter l’activité', onClick: () => action(ajouterActiviteCaisses()) },
+        }
+      : !activiteCaisses.active
+        ? {
+            message: 'Les petites mains ne voient pas les caisses : l’activité Caisses est éteinte.',
+            bouton: { label: 'Allumer', onClick: () => action(basculerActivite(ID_ACTIVITE_CAISSES, true)) },
+          }
+        : !enLigne
+          ? {
+              message:
+                'Les petites mains ne voient pas les caisses : la tablette est offline. Mets-la en ligne depuis l’écran d’accueil (il faut être présent).',
+            }
+          : null
+
+  const barre = (
+    <>
+      <span className="tabular-nums">{heure(maintenant)}</span>
+      <span className="flex-1 text-center tracking-widest text-zinc-500 uppercase">Ballas</span>
+      <Reseau enLigne={enLigne} />
+      <Batterie />
+    </>
+  )
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
-      <h1 className="text-2xl font-semibold text-zinc-100">Tablette</h1>
-      <ErrorMessage>{erreur ?? membres.error}</ErrorMessage>
-      <div className="grid items-start gap-6 lg:grid-cols-2">
-        <div className="space-y-6">
-          <Etat moi={membre} membres={membres.data.filter((m) => estValide(m.role))} action={action} />
-          <Lien peutGerer={peutGererLeGroupe(membre)} action={action} />
-          <Activites action={action} />
-        </div>
-        <Joueurs moi={membre} action={action} />
+    // Toujours entière dans la page : sa largeur suit aussi la hauteur de la fenêtre (marges de la page comprises)
+    <Appareil barre={barre} taille="mx-auto sm:w-[min(100%,calc((100svh-4rem-40px)*4/3))]">
+      <div className="pt-2">
+        <ErrorMessage>{erreur ?? membres.error}</ErrorMessage>
       </div>
-    </div>
+      {ouverte === null ? (
+        <div className="grid items-start gap-6 pt-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+          <div className="space-y-4">
+            <div>
+              <p className="text-2xl font-semibold text-zinc-50">Tablette</p>
+              <p className="text-sm text-zinc-400">Ce que voient les joueurs extérieurs, et ce qu’on leur ouvre.</p>
+            </div>
+            <Etat moi={membre} membres={valides} action={action} />
+          </div>
+          <ul className="grid grid-cols-3 gap-x-4 gap-y-6 pt-2 sm:grid-cols-4">
+            <IconeApp
+              nom="Joueurs"
+              badge={clients.data.filter((c) => c.statut === 'en_attente').length}
+              onOuvrir={() => setOuverte('joueurs')}
+            />
+            <IconeApp nom="Activités" onOuvrir={() => setOuverte('activites')} />
+            <IconeApp
+              nom="Caisses"
+              badge={caisses.data.filter((c) => c.statut === 'recuperee').length}
+              onOuvrir={() => setOuverte('caisses')}
+            />
+            <IconeApp nom="Invitation" onOuvrir={() => setOuverte('invitation')} />
+          </ul>
+        </div>
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col gap-3">
+          <EnteteApp titre={TITRES[ouverte]} onRetour={() => setOuverte(null)} />
+          {ouverte === 'joueurs' && <Joueurs moi={membre} clients={clients} action={action} />}
+          {ouverte === 'activites' && <Activites action={action} />}
+          {ouverte === 'invitation' && <Lien peutGerer={peutGererLeGroupe(membre)} action={action} />}
+          {ouverte === 'caisses' && (
+            <CaissesBallas moiUid={membre.uid} clients={clients.data} action={action} bloquage={bloquageCaisses} />
+          )}
+        </div>
+      )}
+    </Appareil>
   )
 }
 
@@ -64,7 +145,7 @@ function Etat({ moi, membres, action }: { moi: Membre; membres: Membre[]; action
     : 'Plus aucun Ballas n’était présent : elle est passée offline toute seule.'
 
   return (
-    <Card title="État">
+    <Panneau title="État">
       <ErrorMessage>{etat.error}</ErrorMessage>
       {etat.loading ? (
         <Chargement />
@@ -103,7 +184,7 @@ function Etat({ moi, membres, action }: { moi: Membre; membres: Membre[]; action
           )}
         </div>
       )}
-    </Card>
+    </Panneau>
   )
 }
 
@@ -113,7 +194,7 @@ function Lien({ peutGerer, action }: { peutGerer: boolean; action: Action }) {
   const lien = config.data ? lienTablette(config.data.code) : null
 
   return (
-    <Card title="Lien d’invitation">
+    <Panneau>
       <ErrorMessage>{config.error}</ErrorMessage>
       {config.loading ? (
         <Chargement />
@@ -158,12 +239,19 @@ function Lien({ peutGerer, action }: { peutGerer: boolean; action: Action }) {
           )}
         </div>
       )}
-    </Card>
+    </Panneau>
   )
 }
 
-function Joueurs({ moi, action }: { moi: Membre; action: Action }) {
-  const clients = useClientsTablette()
+function Joueurs({
+  moi,
+  clients,
+  action,
+}: {
+  moi: Membre
+  clients: ReturnType<typeof useClientsTablette>
+  action: Action
+}) {
   const peutGerer = peutGererLeGroupe(moi)
   const parDate = (a: ClientTablette, b: ClientTablette) =>
     (b.createdAt?.toMillis() ?? Infinity) - (a.createdAt?.toMillis() ?? Infinity)
@@ -174,7 +262,7 @@ function Joueurs({ moi, action }: { moi: Membre; action: Action }) {
   ]
 
   return (
-    <Card title="Joueurs extérieurs">
+    <Panneau>
       <ErrorMessage>{clients.error}</ErrorMessage>
       {clients.loading ? (
         <Chargement />
@@ -239,7 +327,7 @@ function Joueurs({ moi, action }: { moi: Membre; action: Action }) {
           })}
         </div>
       )}
-    </Card>
+    </Panneau>
   )
 }
 
@@ -256,7 +344,7 @@ function Activites({ action }: { action: Action }) {
   }
 
   return (
-    <Card title="Activités">
+    <Panneau>
       <ErrorMessage>{activites.error}</ErrorMessage>
       <p className="mb-3 text-sm text-zinc-400">
         Les activités allumées sont visibles des joueurs acceptés quand la tablette est en ligne.
@@ -308,6 +396,12 @@ function Activites({ action }: { action: Action }) {
         />
         <Button type="submit">Ajouter</Button>
       </form>
-    </Card>
+      {/* Activité intégrée : elle a son application sur la tablette */}
+      {!activites.loading && !activites.data.some((a) => a.id === ID_ACTIVITE_CAISSES) && (
+        <Button variant="ghost" className="mt-2" onClick={() => action(ajouterActiviteCaisses())}>
+          + Activité Caisses
+        </Button>
+      )}
+    </Panneau>
   )
 }
