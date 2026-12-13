@@ -55,7 +55,7 @@ export function enregistrerMenuReduit(reduit: boolean) {
 // ---- Disposition de l'accueil ----
 
 // Les encarts de l'accueil, dans l'ordre des emplacements par défaut. Les emplacements sont répartis en quatre colonnes
-// (`COLONNES` dans `src/pages/Accueil.tsx`) : 1er et 4e ; 2e ; 8e, 7e et 6e ; 3e, 9e et 5e.
+// (`COLONNES` dans `src/pages/Accueil.tsx`) : 1er et 4e ; 2e ; 8e, 7e et 6e ; 3e, 10e, 9e et 5e.
 // Un nouvel encart s'ajoute en fin de liste : il prend le nouvel emplacement chez ceux qui ont déjà rangé leur accueil.
 export const ENCARTS = [
   'taches',
@@ -67,6 +67,7 @@ export const ENCARTS = [
   'contrats',
   'biz',
   'jardinage',
+  'tablette',
 ] as const
 export type Encart = (typeof ENCARTS)[number]
 const CLE_ACCUEIL = 'ballas.accueil'
@@ -113,6 +114,7 @@ const LARGEURS_DEFAUT: Record<Encart, Largeur> = {
   contrats: 'etroit',
   biz: 'etroit',
   jardinage: 'etroit',
+  tablette: 'etroit',
 }
 const CLE_LARGEURS = 'ballas.largeurs'
 

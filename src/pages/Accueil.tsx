@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useMembre } from '../auth/AuthContext'
 import { Avatar, Button, Card, Chargement, ErrorMessage, RoleBadge } from '../components/ui'
 import { Biz } from '../features/accueil/Biz'
+import { TabletteTuile } from '../features/accueil/TabletteTuile'
 import { Jardinage } from '../features/carte/Jardinage'
 import { Emplacement } from '../features/accueil/Emplacement'
 import { RecidivesEnCours } from '../features/amendes/RecidivesEnCours'
@@ -31,8 +32,8 @@ import { aAuMoins, estValide, formatDate, nomAffiche, rang, peutGererLeGroupe } 
 import type { Annonce, Membre } from '../types'
 
 // Emplacements de chaque colonne de l'accueil, de haut en bas (voir l'ordre de `ENCARTS` : par défaut, Tâches et
-// Saisie, puis Annonces, puis Biz, Contrats et Blanchiment, puis Présents, Jardinage et Récidives)
-const COLONNES = [[0, 3], [1], [7, 6, 5], [2, 8, 4]]
+// Saisie, puis Annonces, puis Biz, Contrats et Blanchiment, puis Présents, Tablette, Jardinage et Récidives)
+const COLONNES = [[0, 3], [1], [7, 6, 5], [2, 9, 8, 4]]
 
 export function Accueil() {
   const membre = useMembre()
@@ -98,6 +99,7 @@ export function Accueil() {
     contrats: { nom: 'Contrats', contenu: <Contrats membre={membre} /> },
     biz: { nom: 'Biz', contenu: <Biz /> },
     jardinage: { nom: 'Jardinage', contenu: <Jardinage /> },
+    tablette: { nom: 'Tablette', contenu: <TabletteTuile /> },
   }
 
   const emplacement = (i: number) => {

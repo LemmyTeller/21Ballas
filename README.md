@@ -292,6 +292,8 @@ Interface partagée avec des **joueurs extérieurs** au groupe. Onglet **Tablett
 - **Petites mains connectées** : tant que sa tablette est ouverte et visible, un joueur accepté renouvelle `vuAt` sur sa
   fiche chaque minute (`useSignalConnexion`) ; il est compté connecté pendant 3 minutes après le dernier signe de vie, et
   « Déconnexion » le retire tout de suite. La liste s'affiche sous l'état, sur l'écran d'accueil de l'onglet Tablette.
+  La tuile **Tablette** de l'accueil de l'intranet reprend l'état (en ligne / offline) et, en ligne, les petites mains
+  connectées (`src/features/accueil/TabletteTuile.tsx`).
 - **En ligne / offline** (`tablette/etat`, lisible par tout compte connecté) : un Ballas **présent** met la tablette en ligne.
   `ouverteJusqua` suit la fin de présence du dernier Ballas présent : déclarer ou prolonger sa présence la repousse,
   « Je ne suis plus présent » la recalcule sur les autres. Quand plus personne n'est présent, l'heure passe et la tablette
@@ -320,7 +322,7 @@ Deux réglages de confort sont gardés dans le `localStorage` du navigateur, pas
 
 - **Taille d'affichage** (Paramètres → Affichage) : 100, 90 ou 80 %, 90 % par défaut. Elle règle la taille de base de la page,
   et comme tout est dimensionné en `rem`, tout l'intranet suit.
-- **Disposition de l'accueil** (bouton « Disposition ») : les 9 emplacements sont fixes, répartis en quatre colonnes
+- **Disposition de l'accueil** (bouton « Disposition ») : les 10 emplacements sont fixes, répartis en quatre colonnes
   empilées depuis le haut, dans une page de largeur bornée et centrée. Les encarts échangent leurs places
   par glisser-déposer ou en deux touches. Tâches et Annonces ne dépassent pas la hauteur de l'écran : au-delà, elles défilent. Chaque encart a une largeur (Auto, Étroit, Moyen, Large) qui le suit quand il
   change de place. « Réinitialiser » rend la disposition et les largeurs d'origine.

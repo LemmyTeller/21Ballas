@@ -8,6 +8,14 @@ export interface VersionEntry {
 // À chaque montée de version : ajouter une entrée en tête et reporter le numéro dans package.json.
 export const CHANGELOG: VersionEntry[] = [
   {
+    version: '2.2.0',
+    date: '2026-12-13',
+    changements: [
+      'Accueil : nouvelle tuile Tablette, avec son état (en ligne ou offline) et, en ligne, le nombre et le nom des petites mains connectées.',
+      'Tablette offline : la tuile indique les petites mains qui attendent devant leur tablette, et les demandes d’accès à valider.',
+    ],
+  },
+  {
     version: '2.1.0',
     date: '2026-12-13',
     changements: [
