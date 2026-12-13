@@ -8,15 +8,16 @@ import { useMembres } from '../members/useMembres'
 import { usePartenaires } from '../tarifs/usePartenaires'
 import { ArdoiseModal } from './ArdoiseModal'
 import { useArdoises, useMouvementsArdoise } from './ardoises'
-import { echeanceCourante, etatContrat, marquerPaye, type EtatContrat } from './api'
+import { echeanceCourante, etatContrat, joursRestants, marquerPaye, type EtatContrat } from './api'
 import { ContratModal } from './ContratModal'
 import { useContrats } from './useContrats'
 
-// Vert : payé. Orange : échéance dans moins d'une journée. Rouge : délai dépassé.
+// Vert : payé. Orange : à payer demain. Rouge : à payer aujourd'hui, ou délai dépassé.
 const ETATS: Record<EtatContrat, { label: string; barre: string; texte: string }> = {
   paye: { label: 'Payé', barre: 'border-l-emerald-500 bg-emerald-950/30', texte: 'text-emerald-400' },
   proche: { label: 'Échéance proche', barre: 'border-l-amber-500 bg-amber-950/30', texte: 'text-amber-400' },
-  retard: { label: 'Délai dépassé', barre: 'border-l-red-500 bg-red-950/30', texte: 'text-red-400' },
+  du: { label: 'À payer aujourd’hui', barre: 'border-l-red-500 bg-red-950/40', texte: 'text-red-400' },
+  retard: { label: 'Délai dépassé', barre: 'border-l-red-500 bg-red-950/40', texte: 'text-red-400' },
   a_venir: { label: 'À payer', barre: 'border-l-zinc-600', texte: 'text-zinc-400' },
 }
 
@@ -25,6 +26,38 @@ function formatEcheance(contrat: Contrat, echeance: number): string {
   const date = new Date(echeance)
   const jour = date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
   return contrat.heureFixee ? `${jour} à ${date.toLocaleTimeString('fr-FR', { timeStyle: 'short' })}` : jour
+}
+
+const UNE_SEMAINE = 7 * 24 * 3_600_000
+
+// « vendredi 18 »
+const jourCourt = (t: number) => new Date(t).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric' })
+
+const jours = (n: number) => `${n} jour${n > 1 ? 's' : ''}`
+
+// Délai écrit sous le libellé : « Dans 3 jours », « À payer demain », « En retard de 2 jours »…
+function delai(contrat: Contrat, etat: EtatContrat, echeance: number, maintenant: number): string {
+  const heure = contrat.heureFixee
+    ? ` avant ${new Date(echeance).toLocaleTimeString('fr-FR', { timeStyle: 'short' })}`
+    : ''
+  switch (etat) {
+    case 'paye': {
+      if (!contrat.hebdo) return 'Payé'
+      // Contrat hebdomadaire : on dit quelle échéance est réglée, la suivante tombe une semaine plus tard
+      const n = joursRestants(echeance + UNE_SEMAINE, maintenant)
+      return `${jourCourt(echeance)} payé · prochain dans ${jours(n)}`
+    }
+    case 'retard': {
+      const n = -joursRestants(echeance, maintenant)
+      return n > 0 ? `En retard de ${jours(n)}` : 'Délai dépassé aujourd’hui'
+    }
+    case 'du':
+      return `À payer aujourd’hui${heure}`
+    case 'proche':
+      return `À payer demain${heure}`
+    case 'a_venir':
+      return `Dans ${jours(joursRestants(echeance, maintenant))}`
+  }
 }
 
 // Sommes que le groupe doit payer. Tout le monde les voit ; les gradés (Admin, N1, N2) les gèrent.
@@ -79,12 +112,13 @@ export function Contrats({ membre }: { membre: Membre }) {
         <>
           <ul className="space-y-2">
             {tries.map(({ contrat, echeance, paye }) => {
-              const etat = ETATS[etatContrat(contrat, maintenant)]
+              const code = etatContrat(contrat, maintenant)
+              const etat = ETATS[code]
               return (
                 <li
                   key={contrat.id}
                   className={`rounded-md border-l-4 px-3 py-2 ${etat.barre}`}
-                  // L'état et l'échéance ne sont plus écrits sur la ligne : la couleur les porte, l'infobulle les détaille
+                  // La couleur et le délai disent où en est le paiement ; l'infobulle donne la date exacte
                   title={`${etat.label} · ${formatEcheance(contrat, echeance)}${contrat.hebdo ? ' · chaque semaine' : ''}`}
                 >
                   <div className="flex items-baseline justify-between gap-2">
@@ -104,12 +138,25 @@ export function Contrats({ membre }: { membre: Membre }) {
                       {formatPrix(contrat.montant)}
                     </span>
                   </div>
+                  <p className={`text-xs ${etat.texte} ${code === 'du' || code === 'retard' ? 'font-semibold' : ''}`}>
+                    {delai(contrat, code, echeance, maintenant)}
+                  </p>
                   {contrat.note && <p className="text-xs text-zinc-500">{contrat.note}</p>}
                   {estGrade && (
                     <button
                       type="button"
                       className="mt-1 text-xs font-medium text-purple-300 hover:underline"
                       onClick={() => {
+                        // Payer d'avance une échéance encore lointaine est presque toujours une erreur de clic :
+                        // on demande confirmation, en disant quelle échéance sera réglée
+                        if (
+                          !paye &&
+                          code === 'a_venir' &&
+                          !window.confirm(
+                            `L’échéance du ${jourCourt(echeance)} n’est que dans ${jours(joursRestants(echeance, maintenant))}. La marquer payée d’avance ?`,
+                          )
+                        )
+                          return
                         setErreur(null)
                         marquerPaye(contrat, maintenant, !paye).catch((e: Error) => setErreur(e.message))
                       }}

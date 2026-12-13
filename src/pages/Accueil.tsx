@@ -14,6 +14,7 @@ import { Contrats } from '../features/contrats/Contrats'
 import { basculerPresence } from '../features/members/api'
 import { BoutonCopierListe } from '../features/members/BoutonCopierListe'
 import { useMembres } from '../features/members/useMembres'
+import { prolongerTablette, recalculerTablette } from '../features/tablette/api'
 import { SaisieJournaliere } from '../features/saisie/SaisieJournaliere'
 import { Taches } from '../features/taches/Taches'
 import {
@@ -28,6 +29,10 @@ import {
 import { estPresent, useMaintenant } from '../lib/presence'
 import { aAuMoins, estValide, formatDate, nomAffiche, rang, peutGererLeGroupe } from '../lib/roles'
 import type { Annonce, Membre } from '../types'
+
+// Emplacements de chaque colonne de l'accueil, de haut en bas (voir l'ordre de `ENCARTS` : par défaut, Tâches et
+// Saisie, puis Annonces, puis Biz, Contrats et Blanchiment, puis Présents, Jardinage et Récidives)
+const COLONNES = [[0, 3], [1], [7, 6, 5], [2, 8, 4]]
 
 export function Accueil() {
   const membre = useMembre()
@@ -74,20 +79,14 @@ export function Accueil() {
     setChoisi(null)
   }
 
-  // Colonne de grille d'un emplacement ; pour deux encarts l'un sur l'autre, le plus large des deux l'emporte
+  // Largeur de grille d'une colonne : celle de son encart le plus large
   const ORDRE: Largeur[] = ['etroit', 'moyen', 'large', 'auto']
-  const VIDE = 'minmax(0,1fr)'
-  const colonne = (...emplacements: number[]) => {
+  const colonne = (emplacements: number[]) => {
     const rangs = emplacements.map((i) => ORDRE.indexOf(largeurs[disposition[i]]))
     return LARGEURS[ORDRE[Math.max(...rangs)]].colonne
   }
-  // Variables lues par les classes de grille : elles ne s'appliquent que sur grand écran, où les encarts sont côte à côte
-  const colonnes = {
-    // `VIDE` : colonne sans encart, qui prend la largeur restante et sépare les encarts de gauche de ceux de droite
-    '--haut': `${colonne(0)} ${colonne(1)} ${VIDE} ${colonne(2)}`,
-    '--bas': `${colonne(3)} ${VIDE} ${colonne(8, 4, 5)} ${colonne(7, 6)}`,
-    '--bas-2': `${colonne(3)} ${colonne(8, 4, 5)}`,
-  } as CSSProperties
+  // Variable lue par la classe de grille : elle ne s'applique que sur grand écran, où les quatre colonnes tiennent
+  const colonnes = { '--colonnes': COLONNES.map(colonne).join(' ') } as CSSProperties
 
   const encarts: Record<Encart, { nom: string; contenu: ReactNode }> = {
     taches: { nom: 'Tâches', contenu: <Taches membre={membre} /> },
@@ -123,9 +122,8 @@ export function Accueil() {
   }
 
   return (
-    // Occupe au moins la hauteur de l'écran (moins les marges de la page), pour que la rangée du bas
-    // reste calée en bas même quand le haut de la page est peu rempli
-    <div className="flex flex-col gap-6 md:min-h-[calc(100svh-4rem)]" style={colonnes}>
+    // Largeur bornée et centrée : sur un très grand écran, les encarts restent groupés
+    <div className="mx-auto flex w-full max-w-[110rem] flex-col gap-6" style={colonnes}>
       {estGrade && enAttente > 0 && (
         <Link
           to="/membres"
@@ -171,29 +169,14 @@ export function Accueil() {
               </button>
             )}
           </div>
-          {/* Rangée du haut : trois emplacements, chacun de la largeur de l'encart qu'il porte, et une colonne vide
-              avant le dernier, qui le cale à droite */}
-          <div className="grid items-start gap-6 lg:grid-cols-(--haut)">
-            {emplacement(0)}
-            {emplacement(1)}
-            <div aria-hidden="true" className="hidden lg:block" />
-            {emplacement(2)}
-          </div>
-          {/* Rangée du bas, calée en bas de page : un emplacement à gauche, puis deux colonnes d'encarts empilés.
-              Sur écran moyen, la troisième passe à la ligne. */}
-          <div className="mt-auto grid items-end gap-6 lg:grid-cols-(--bas-2) xl:grid-cols-(--bas)">
-            {emplacement(3)}
-            {/* La colonne vide n'existe que sur grand écran, quand les trois colonnes tiennent côte à côte */}
-            <div aria-hidden="true" className="hidden xl:block" />
-            <div className="flex min-w-0 flex-col gap-6">
-              {emplacement(8)}
-              {emplacement(4)}
-              {emplacement(5)}
-            </div>
-            <div className="flex min-w-0 flex-col gap-6">
-              {emplacement(7)}
-              {emplacement(6)}
-            </div>
+          {/* Quatre colonnes d'encarts empilés depuis le haut, chacune de la largeur de son encart le plus large ;
+              s'il reste de la place, elle se répartit de part et d'autre. Deux colonnes par ligne sur écran moyen. */}
+          <div className="grid grid-cols-1 items-start justify-center gap-6 md:grid-cols-2 xl:grid-cols-(--colonnes)">
+            {COLONNES.map((emplacements) => (
+              <div key={emplacements[0]} className="flex min-w-0 flex-col gap-6">
+                {emplacements.map(emplacement)}
+              </div>
+            ))}
           </div>
         </>
       )}
@@ -219,7 +202,10 @@ function Joueurs({ moi, membres }: { moi: Membre; membres: Membre[] }) {
 
   function basculer() {
     setErreur(null)
-    basculerPresence(moi.uid, !jeSuisPresent).catch((e: Error) => setErreur(e.message))
+    // La tablette suit la présence des Ballas : elle reste ouverte tant que quelqu'un est présent
+    basculerPresence(moi.uid, !jeSuisPresent)
+      .then(() => (jeSuisPresent ? recalculerTablette(moi.uid, membres) : prolongerTablette(moi.uid)))
+      .catch((e: Error) => setErreur(e.message))
   }
 
   return (
@@ -286,7 +272,8 @@ function Annonces({ membre, membres }: { membre: Membre; membres: Membre[] }) {
         )
       }
     >
-      <div className="space-y-4">
+      {/* Hauteur bornée à celle de l'écran : au-delà, les annonces défilent dans l'encart sans allonger la page */}
+      <div className="-mr-2 max-h-[calc(100svh-12rem)] space-y-4 overflow-y-auto pr-2 [scrollbar-width:thin]">
         <ErrorMessage>{annonces.error}</ErrorMessage>
         {annonces.loading && <Chargement />}
         {!annonces.loading && annonces.data.length === 0 && (

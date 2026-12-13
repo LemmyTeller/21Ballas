@@ -90,7 +90,8 @@ export function Taches({ membre }: { membre: Membre }) {
       ) : taches.data.length === 0 && aVoler === 0 ? (
         <p className="text-sm text-zinc-500">Aucune tâche pour le moment.</p>
       ) : (
-        <ul className="divide-y divide-zinc-800">
+        // Hauteur bornée à celle de l'écran : au-delà, les tâches défilent dans l'encart sans allonger la page
+        <ul className="-mr-2 max-h-[calc(100svh-12rem)] divide-y divide-zinc-800 overflow-y-auto pr-2 [scrollbar-width:thin]">
           {/* Tâche automatique, toujours en tête : présente tant qu'au moins une voiture est à voler dans
               Carjacking, elle disparaît toute seule ensuite. Elle ne se coche pas et ne se supprime pas. */}
           {aVoler > 0 && (

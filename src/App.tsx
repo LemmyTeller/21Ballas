@@ -24,12 +24,20 @@ import { Membres } from './pages/Membres'
 import { Pending, Revoque } from './pages/Pending'
 import { Profil } from './pages/Profil'
 import { Stock } from './pages/Stock'
+import { Tablette } from './pages/Tablette'
 import { Tarifs } from './pages/Tarifs'
+import { TabletteApp } from './tablette/TabletteApp'
+import { estValide } from './lib/roles'
 
 function Portail() {
   const { user, membre, loading, error } = useAuth()
 
   if (loading) return <Chargement pleinEcran />
+  // Lien de la tablette : tout compte qui n'est pas un membre validé n'y voit que la tablette, jamais l'intranet.
+  // Un membre validé y trouve l'onglet Tablette de l'intranet.
+  if (window.location.pathname.startsWith('/tablette') && !(membre && estValide(membre.role))) {
+    return <TabletteApp user={user} membre={membre} />
+  }
   if (!user) return <Login />
   if (!membre) {
     return (
@@ -61,6 +69,7 @@ function Portail() {
           {/* Ancienne adresse de l'onglet, du temps où il s'appelait Commerce */}
           <Route path="commerce" element={<Navigate to="/transactions" replace />} />
           <Route path="annuaire" element={<Annuaire />} />
+          <Route path="tablette" element={<Tablette />} />
           <Route path="blanchiment" element={<Blanchiment />} />
           <Route path="carjacking" element={<Carjacking />} />
           <Route path="amendes" element={<Amendes />} />

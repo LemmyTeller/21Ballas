@@ -3,8 +3,9 @@ import { useMembre } from '../auth/AuthContext'
 import { ImageItem } from '../components/ImageItem'
 import { useContacts } from '../features/annuaire/useContacts'
 import { Button, Card, Chargement, ErrorMessage } from '../components/ui'
-import { annulerCommande, lignesDe, majLignes, montantAttendu, titreCommande } from '../features/commerce/api'
+import { annulerCommande, lignesDe, majLignes, montantAttendu, nombreDeLieux, titreCommande } from '../features/commerce/api'
 import { useCommandes } from '../features/commerce/useCommandes'
+import { StockageModal } from '../features/commerce/RecapStockage'
 import { ValidationModal } from '../features/commerce/ValidationModal'
 import { useLieux } from '../features/gestion/useLieux'
 import { useMembres } from '../features/members/useMembres'
@@ -68,6 +69,8 @@ export function Commerce() {
   const contacts = useContacts()
   const [vue, setVue] = useState<Vue>('en_cours')
   const [aValider, setAValider] = useState<Commande | null>(null)
+  // Commande validée dont on regarde le récapitulatif du stockage
+  const [recap, setRecap] = useState<Commande | null>(null)
   const [erreurAction, setErreurAction] = useState<string | null>(null)
 
   const estGrade = peutGererLeGroupe(moi)
@@ -342,12 +345,23 @@ export function Commerce() {
                         nomItem={nomItem}
                       />
                     )}
-                    <div className="flex justify-between gap-3">
+                    <div className="flex items-baseline justify-between gap-3">
                       <dt className="text-zinc-400">Stock mis à jour</dt>
-                      <dd className="text-zinc-100">
-                        {commande.lieuId
-                          ? (lieux.data.find((l) => l.id === commande.lieuId)?.nom ?? 'Lieu supprimé')
-                          : 'Non'}
+                      <dd className="text-right text-zinc-100">
+                        {(commande.repartition?.length ?? 0) > 0
+                          ? `${nombreDeLieux(commande)} lieux`
+                          : commande.lieuId
+                            ? (lieux.data.find((l) => l.id === commande.lieuId)?.nom ?? 'Lieu supprimé')
+                            : 'Non'}
+                        {(commande.lieuId || (commande.repartition?.length ?? 0) > 0) && (
+                          <button
+                            type="button"
+                            className="ml-2 text-xs font-medium text-purple-300 hover:underline"
+                            onClick={() => setRecap(commande)}
+                          >
+                            Voir le stockage
+                          </button>
+                        )}
                       </dd>
                     </div>
                     {commande.note && (
@@ -373,6 +387,7 @@ export function Commerce() {
         </div>
       )}
 
+      {recap && <StockageModal commande={recap} lieux={lieux.data} nomItem={nomItem} onClose={() => setRecap(null)} />}
       {aValider && catalogue.items && (
         <ValidationModal
           commande={aValider}

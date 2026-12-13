@@ -40,13 +40,24 @@ export async function marquerPaye(contrat: Contrat, maintenant: number, paye: bo
   await updateDoc(doc(db, 'contrats', contrat.id), { paye, echeance: Timestamp.fromMillis(echeance) })
 }
 
-export type EtatContrat = 'paye' | 'retard' | 'proche' | 'a_venir'
+// Jours du calendrier entre aujourd'hui et le jour d'une échéance : 0 le jour même, 1 la veille, négatif une fois
+// le jour passé. Compté en dates et non en tranches de 24 h : une échéance demain à 9 h est « demain », même ce soir.
+export function joursRestants(echeance: number, maintenant: number): number {
+  const jour = (t: number) => {
+    const d = new Date(t)
+    return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())
+  }
+  return Math.round((jour(echeance) - jour(maintenant)) / UN_JOUR)
+}
 
-// Payé ; sinon en retard une fois l'échéance passée, proche dans les 24 h qui la précèdent
+export type EtatContrat = 'paye' | 'retard' | 'du' | 'proche' | 'a_venir'
+
+// Payé ; sinon en retard une fois l'échéance passée, dû le jour de l'échéance, proche la veille
 export function etatContrat(contrat: Contrat, maintenant: number): EtatContrat {
   const { echeance, paye } = echeanceCourante(contrat, maintenant)
   if (paye) return 'paye'
-  const reste = echeance - maintenant
-  if (reste < 0) return 'retard'
-  return reste <= UN_JOUR ? 'proche' : 'a_venir'
+  if (echeance < maintenant) return 'retard'
+  const jours = joursRestants(echeance, maintenant)
+  if (jours <= 0) return 'du'
+  return jours === 1 ? 'proche' : 'a_venir'
 }

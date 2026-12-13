@@ -1,5 +1,5 @@
 import { onAuthStateChanged, type User } from 'firebase/auth'
-import { deleteField, doc, onSnapshot, serverTimestamp, writeBatch } from 'firebase/firestore'
+import { deleteField, doc, getDoc, onSnapshot, serverTimestamp, writeBatch } from 'firebase/firestore'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { auth, db } from '../lib/firebase'
 import type { Membre } from '../types'
@@ -75,16 +75,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         // Première connexion, ou joueur supprimé du groupe : fiche publique en attente + email dans la zone privée
         setMembre(null)
+        // Sur la tablette, un compte sans fiche est un joueur extérieur : il ne devient jamais une demande de membre
+        if (window.location.pathname.startsWith('/tablette')) {
+          setLoading(false)
+          return
+        }
         if (ecritureTentee.current === user.uid) return
         ecritureTentee.current = user.uid
         setLoading(true)
-        const batch = writeBatch(db)
-        batch.set(ref, { nomRP: '', telephoneRP: '', role: 'pending', createdAt: serverTimestamp() })
-        batch.set(prive, { email: user.email })
-        batch.commit().catch((e: Error) => {
-          setError(`Création du compte impossible : ${e.message}`)
-          setLoading(false)
-        })
+        getDoc(doc(db, 'tabletteClients', user.uid))
+          .then((client) => {
+            // Compte d'un joueur de la tablette arrivé sur l'intranet : il est renvoyé vers la tablette
+            if (client.exists()) {
+              window.location.replace('/tablette')
+              return
+            }
+            const batch = writeBatch(db)
+            batch.set(ref, { nomRP: '', telephoneRP: '', role: 'pending', createdAt: serverTimestamp() })
+            batch.set(prive, { email: user.email })
+            return batch.commit()
+          })
+          .catch((e: Error) => {
+            setError(`Création du compte impossible : ${e.message}`)
+            setLoading(false)
+          })
       },
       (e) => {
         setError(e.message)

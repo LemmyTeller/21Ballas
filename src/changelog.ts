@@ -8,6 +8,29 @@ export interface VersionEntry {
 // À chaque montée de version : ajouter une entrée en tête et reporter le numéro dans package.json.
 export const CHANGELOG: VersionEntry[] = [
   {
+    version: '1.24.0',
+    date: '2026-12-13',
+    changements: [
+      'Nouvel onglet Tablette : une interface partagée avec des joueurs extérieurs, qui y accèdent par un lien d’invitation et leur compte Google.',
+      'À la première connexion, le joueur donne son prénom RP, son nom RP et un pseudo facultatif ; sa demande doit être acceptée. Il ne voit que la tablette, jamais l’intranet.',
+      'L’écran des joueurs a l’allure d’une tablette : écran verrouillé (Offline, demande en attente) et écran d’accueil où chaque activité est une application.',
+      'Un Ballas présent met la tablette en ligne. Elle passe offline toute seule quand plus aucun Ballas n’est présent.',
+      'Activités : la liste de ce que la tablette propose, allumée ou éteinte par les Ballas (contenu à venir).',
+    ],
+  },
+  {
+    version: '1.23.0',
+    date: '2026-12-13',
+    changements: [
+      'Accueil : les encarts sont rangés en quatre colonnes remplies depuis le haut, sans trou au milieu de la page, et restent groupés au centre sur un grand écran.',
+      'Tâches et Annonces ne dépassent plus la hauteur de l’écran : au-delà, leur liste défile dans l’encart.',
+      'Contrats : chaque contrat affiche le nombre de jours avant le paiement. Il passe à l’orange la veille et au rouge le jour où il faut payer, puis indique le retard en jours.',
+      'Contrats hebdomadaires : la ligne payée dit quelle échéance est réglée (« vendredi 18 payé »), et marquer payée une échéance encore à plusieurs jours demande confirmation.',
+      'Transactions : à la validation, le bouton « Stockage multiple » répartit les items reçus entre plusieurs lieux (une maison et une quantité par stockage) ; le reste va dans le lieu principal.',
+      'Transactions : dans l’historique, « Voir le stockage » récapitule ce qui a été rangé dans chaque lieu, et en quelle quantité.',
+    ],
+  },
+  {
     version: '1.22.0',
     date: '2026-11-28',
     changements: [

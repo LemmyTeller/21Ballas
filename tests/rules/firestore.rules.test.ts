@@ -1181,7 +1181,12 @@ describe('commerce', () => {
     await assertFails(updateDoc(doc(dbDe('n2'), 'commandes', 'c1'), cloture('n1', 'validee')))
     await assertFails(updateDoc(doc(dbDe('n2'), 'commandes', 'c1'), { ...cloture('n2', 'validee'), recuSale: -1 }))
     await assertFails(updateDoc(doc(dbDe('n2'), 'commandes', 'c1'), { ...cloture('n2', 'validee'), payeItems: 'rien' }))
+    await assertFails(updateDoc(doc(dbDe('n2'), 'commandes', 'c1'), { ...cloture('n2', 'validee'), repartition: 'rien' }))
     await assertSucceeds(updateDoc(doc(dbDe('n2'), 'commandes', 'c1'), cloture('n2', 'validee')))
+  })
+  it('un gradé valide avec un stockage multiple', async () => {
+    const repartition = [{ reference: '40', lieuId: 'maison1', quantite: 20 }]
+    await assertSucceeds(updateDoc(doc(dbDe('n2'), 'commandes', 'c1'), { ...cloture('n2', 'validee'), repartition }))
   })
   it('une commande close ne change plus et rien ne se supprime', async () => {
     await assertFails(updateDoc(doc(dbDe('admin'), 'commandes', 'close'), cloture('admin', 'annulee')))
@@ -1308,5 +1313,106 @@ describe('logs', () => {
   it('journal non modifiable, même par un admin', async () => {
     await assertFails(updateDoc(doc(dbDe('admin'), 'logs', 'l1'), { action: 'autre' }))
     await assertFails(deleteDoc(doc(dbDe('admin'), 'logs', 'l1')))
+  })
+})
+
+describe('tablette', () => {
+  const CODE = 'code-secret-1234'
+  const demande = (code = CODE) => ({
+    nomRP: 'Diaz',
+    prenomRP: 'Carlos',
+    pseudo: '',
+    statut: 'en_attente',
+    code,
+    createdAt: serverTimestamp(),
+  })
+  const etat = (uid: string, activee: boolean, dansMs: number | null) => ({
+    activee,
+    ouverteJusqua: dansMs === null ? null : new Date(Date.now() + dansMs),
+    majParUid: uid,
+    majAt: serverTimestamp(),
+  })
+  const activite = { nom: 'Livraison', active: true, createdAt: new Date() }
+
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore()
+      await setDoc(doc(db, 'tablettePrive', 'config'), { code: CODE, majAt: new Date() })
+      await setDoc(doc(db, 'tabletteClients', 'accepte'), { ...demande(), statut: 'accepte', createdAt: new Date() })
+      await setDoc(doc(db, 'tabletteClients', 'refuse'), { ...demande(), statut: 'refuse', createdAt: new Date() })
+      await setDoc(doc(db, 'tabletteActivites', 'a1'), activite)
+      await setDoc(doc(db, 'tablette', 'etat'), {
+        activee: true,
+        ouverteJusqua: new Date(Date.now() + 3_600_000),
+        majParUid: 'noir',
+        majAt: new Date(),
+      })
+    })
+  })
+
+  it('un joueur extérieur demande l’accès avec le bon code, pour lui-même, sans fiche membre', async () => {
+    await assertFails(setDoc(doc(dbDe('exterieur'), 'tabletteClients', 'exterieur'), demande('mauvais-code-000')))
+    await assertFails(setDoc(doc(dbDe('exterieur'), 'tabletteClients', 'autre'), demande()))
+    await assertFails(setDoc(doc(dbDe('exterieur'), 'tabletteClients', 'exterieur'), { ...demande(), statut: 'accepte' }))
+    await assertFails(setDoc(doc(dbDe('exterieur'), 'tabletteClients', 'exterieur'), { ...demande(), prenomRP: '' }))
+    // Un compte qui a une fiche dans l'intranet, même en attente, ne passe pas par la tablette
+    await assertFails(setDoc(doc(dbDe('attente'), 'tabletteClients', 'attente'), demande()))
+    await assertSucceeds(setDoc(doc(dbDe('exterieur'), 'tabletteClients', 'exterieur'), demande()))
+    await assertSucceeds(getDoc(doc(dbDe('exterieur'), 'tabletteClients', 'exterieur')))
+  })
+
+  it('un compte de la tablette ne devient jamais une demande de membre', async () => {
+    await assertFails(
+      setDoc(doc(dbDe('accepte'), 'users', 'accepte'), {
+        nomRP: '',
+        telephoneRP: '',
+        role: 'pending',
+        createdAt: serverTimestamp(),
+      }),
+    )
+  })
+
+  it('un joueur extérieur ne lit rien de l’intranet', async () => {
+    for (const uid of ['accepte', 'exterieur']) {
+      await assertFails(getDocs(collection(dbDe(uid), 'users')))
+      await assertFails(getDocs(collection(dbDe(uid), 'contrats')))
+      await assertFails(getDocs(collection(dbDe(uid), 'articles')))
+      await assertFails(getDocs(collection(dbDe(uid), 'tabletteClients')))
+      await assertFails(getDoc(doc(dbDe(uid), 'tablettePrive', 'config')))
+      await assertFails(getDoc(doc(dbDe(uid), 'tabletteClients', 'refuse')))
+    }
+  })
+
+  it('un joueur accepté voit les activités seulement quand la tablette est en ligne', async () => {
+    await assertSucceeds(getDoc(doc(dbDe('accepte'), 'tablette', 'etat')))
+    await assertSucceeds(getDocs(collection(dbDe('accepte'), 'tabletteActivites')))
+    await assertFails(getDocs(collection(dbDe('refuse'), 'tabletteActivites')))
+    await assertFails(getDocs(collection(dbDe('exterieur'), 'tabletteActivites')))
+    // Plus aucun Ballas présent : l'heure de fermeture est passée
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'tablette', 'etat'), { ouverteJusqua: new Date(Date.now() - 60_000) })
+    })
+    await assertFails(getDocs(collection(dbDe('accepte'), 'tabletteActivites')))
+  })
+
+  it('seuls les membres validés mettent en ligne, et jamais plus de 5 h devant', async () => {
+    await assertFails(setDoc(doc(dbDe('accepte'), 'tablette', 'etat'), etat('accepte', true, 3_600_000)))
+    await assertFails(setDoc(doc(dbDe('attente'), 'tablette', 'etat'), etat('attente', true, 3_600_000)))
+    await assertFails(setDoc(doc(dbDe('noir'), 'tablette', 'etat'), etat('noir', true, 6 * 3_600_000)))
+    await assertFails(setDoc(doc(dbDe('noir'), 'tablette', 'etat'), etat('violet', true, 3_600_000)))
+    await assertSucceeds(setDoc(doc(dbDe('noir'), 'tablette', 'etat'), etat('noir', true, 4 * 3_600_000)))
+    await assertSucceeds(setDoc(doc(dbDe('noir'), 'tablette', 'etat'), etat('noir', false, null)))
+  })
+
+  it('les membres valident les joueurs et gèrent les activités', async () => {
+    const decision = (uid: string, statut: string) => ({ statut, decideParUid: uid, decideAt: serverTimestamp() })
+    await assertFails(updateDoc(doc(dbDe('accepte'), 'tabletteClients', 'refuse'), decision('accepte', 'accepte')))
+    await assertFails(updateDoc(doc(dbDe('noir'), 'tabletteClients', 'refuse'), { ...decision('noir', 'accepte'), nomRP: 'X' }))
+    await assertSucceeds(updateDoc(doc(dbDe('noir'), 'tabletteClients', 'refuse'), decision('noir', 'accepte')))
+    await assertSucceeds(deleteDoc(doc(dbDe('noir'), 'tabletteClients', 'accepte')))
+    await assertFails(updateDoc(doc(dbDe('accepte'), 'tabletteActivites', 'a1'), { active: false }))
+    await assertSucceeds(updateDoc(doc(dbDe('noir'), 'tabletteActivites', 'a1'), { active: false }))
+    await assertSucceeds(getDoc(doc(dbDe('noir'), 'tablettePrive', 'config')))
+    await assertFails(setDoc(doc(dbDe('noir'), 'tablettePrive', 'config'), { code: 'court', majAt: serverTimestamp() }))
   })
 })

@@ -59,6 +59,47 @@ export function varierStock(
   }
 }
 
+// Comme varierStock, pour un même item dans plusieurs lieux à la fois : une seule écriture sur l'article, pour que
+// les lieux ne s'écrasent pas entre eux dans l'écriture groupée.
+export function varierStockLieux(
+  batch: WriteBatch,
+  articles: Article[],
+  reference: string,
+  deltas: Map<string, number>,
+  source: string,
+) {
+  const article = articles.find((a) => a.id === reference)
+  if (article) {
+    const champs: Record<string, unknown> = {}
+    for (const [lieuId, delta] of deltas) {
+      const avant = quantiteDans(article, lieuId)
+      const apres = Math.max(0, avant + delta)
+      champs[`quantites.${lieuId}`] = apres
+      noterMouvement(batch, reference, apres - avant, lieuId, source)
+    }
+    if (Object.keys(champs).length > 0) {
+      batch.update(doc(db, 'articles', reference), { ...champs, updatedAt: serverTimestamp() })
+    }
+    return
+  }
+  // Item pas encore suivi : il entre au Stock « Sans catégorie », avec ce qui arrive dans chaque lieu
+  const quantites: Record<string, number> = {}
+  for (const [lieuId, delta] of deltas) {
+    if (delta > 0) {
+      quantites[lieuId] = delta
+      noterMouvement(batch, reference, delta, lieuId, source)
+    }
+  }
+  if (Object.keys(quantites).length > 0) {
+    batch.set(doc(db, 'articles', reference), {
+      categorieId: '',
+      quantites,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  }
+}
+
 // Quantité d'un item tous lieux confondus
 export function quantiteTotale(articles: Article[], reference: string): number {
   const article = articles.find((a) => a.id === reference)

@@ -54,8 +54,8 @@ export function enregistrerMenuReduit(reduit: boolean) {
 
 // ---- Disposition de l'accueil ----
 
-// Les encarts de l'accueil, dans l'ordre des emplacements par défaut : rangée du haut (trois emplacements), puis
-// rangée du bas (un emplacement ; colonne du milieu : le 9e, puis les 5e et 6e ; dernière colonne : le 8e, puis le 7e).
+// Les encarts de l'accueil, dans l'ordre des emplacements par défaut. Les emplacements sont répartis en quatre colonnes
+// (`COLONNES` dans `src/pages/Accueil.tsx`) : 1er et 4e ; 2e ; 8e, 7e et 6e ; 3e, 9e et 5e.
 // Un nouvel encart s'ajoute en fin de liste : il prend le nouvel emplacement chez ceux qui ont déjà rangé leur accueil.
 export const ENCARTS = [
   'taches',
@@ -102,7 +102,7 @@ export const LARGEURS = {
 export type Largeur = keyof typeof LARGEURS
 
 // La largeur suit l'encart quand il change de place
-// Les encarts de gauche ont une largeur fixe : l'espace gagné reste libre au milieu de la page
+// Une colonne prend la largeur de son encart le plus large ; la place restante se répartit de part et d'autre
 const LARGEURS_DEFAUT: Record<Encart, Largeur> = {
   taches: 'moyen',
   annonces: 'moyen',

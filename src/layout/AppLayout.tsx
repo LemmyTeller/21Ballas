@@ -25,6 +25,7 @@ const LIENS: { to: string; label: string; minimum: Role; admin?: boolean }[] = [
   { to: '/map', label: 'Map', minimum: 'membre' },
   { to: '/lucky-wheel', label: 'Lucky Wheel', minimum: 'membre' },
   { to: '/annuaire', label: 'Annuaire', minimum: 'membre' },
+  { to: '/tablette', label: 'Tablette', minimum: 'membre' },
   // Catalogue brut du serveur : outil d'administration, proposé aux seuls admins
   { to: '/inventaire', label: 'Inventaire', minimum: 'membre', admin: true },
   { to: '/journal', label: 'Journal', minimum: 'n2' },

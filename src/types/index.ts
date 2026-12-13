@@ -420,6 +420,13 @@ export interface Echange {
   quantite: number
 }
 
+// Part d'un item entrant rangée dans un lieu donné, lors d'un stockage multiple
+export interface Repartition {
+  reference: string
+  lieuId: string
+  quantite: number
+}
+
 // Commande en cours ou close avec un partenaire. Elle peut mêler des ventes et des achats.
 // Les champs de clôture ne sont renseignés qu'à la validation ou à l'annulation, par un gradé.
 export interface Commande {
@@ -441,8 +448,11 @@ export interface Commande {
   payePropre?: number | null
   payeSale?: number | null
   payeItems?: Echange[]
-  // Lieu dont le stock a été mis à jour ; null si aucun
+  // Lieu dont le stock a été mis à jour ; null si aucun. Avec un stockage multiple, il reçoit ce qui n'a pas été
+  // réparti, et c'est de lui que sortent les items qui partent.
   lieuId?: string | null
+  // Stockage multiple : parts des items entrants rangées ailleurs que dans `lieuId`
+  repartition?: Repartition[]
   note?: string
   clotureParUid?: string
   clotureAt?: Timestamp | null
@@ -505,5 +515,41 @@ export interface LogEntry {
   ancienRole: Role
   nouveauRole: Role
   raison?: RaisonSortie
+  createdAt: Timestamp | null
+}
+
+// ---- Tablette : interface partagée avec des joueurs extérieurs au groupe ----
+
+// Joueur extérieur qui a demandé l'accès à la tablette. Il n'a jamais de fiche dans `users` : les règles
+// lui ferment donc tout le reste de l'intranet.
+export type StatutClientTablette = 'en_attente' | 'accepte' | 'refuse'
+
+export interface ClientTablette {
+  // uid du compte Google
+  id: string
+  nomRP: string
+  prenomRP: string
+  // Facultatif
+  pseudo: string
+  statut: StatutClientTablette
+  createdAt: Timestamp | null
+  decideParUid?: string
+  decideAt?: Timestamp | null
+}
+
+// État public de la tablette (`tablette/etat`). En ligne tant qu'elle est activée et que `ouverteJusqua`
+// n'est pas passée : cette heure suit la fin de présence du dernier Ballas présent.
+export interface EtatTablette {
+  activee: boolean
+  ouverteJusqua: Timestamp | null
+  majParUid: string
+  majAt: Timestamp | null
+}
+
+// Activité proposée sur la tablette, allumée ou éteinte par les Ballas
+export interface ActiviteTablette {
+  id: string
+  nom: string
+  active: boolean
   createdAt: Timestamp | null
 }

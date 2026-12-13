@@ -273,6 +273,11 @@ service cloud.firestore {
       return items is list && items.size() <= 30;
     }
 
+    // Stockage multiple d'une commande : parts des items entrants rangées dans d'autres lieux
+    function repartitionValide(parts) {
+      return parts is list && parts.size() <= 100;
+    }
+
     function tarifValide(data) {
       return data.keys().hasOnly(
                ['partenaireId', 'reference', 'sens', 'prixPropre', 'prixSale', 'note', 'createdAt', 'updatedAt'])
@@ -294,9 +299,11 @@ service cloud.firestore {
       allow get: if signedIn() && (request.auth.uid == uid || isValide());
       allow list: if isValide();
 
-      // Première connexion : chacun crée sa propre fiche, forcément en attente
+      // Première connexion : chacun crée sa propre fiche, forcément en attente.
+      // Jamais pour un compte de la tablette : un joueur extérieur ne peut pas devenir une demande de membre.
       allow create: if signedIn()
         && request.auth.uid == uid
+        && !exists(/databases/$(database)/documents/tabletteClients/$(uid))
         && request.resource.data.keys().hasOnly(['nomRP', 'telephoneRP', 'role', 'createdAt'])
         && request.resource.data.keys().hasAll(['nomRP', 'telephoneRP', 'role', 'createdAt'])
         && request.resource.data.role == 'pending'
@@ -996,7 +1003,7 @@ service cloud.firestore {
             && request.resource.data.statut in ['validee', 'annulee']
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
                  ['statut', 'recuPropre', 'recuSale', 'recuItems', 'payePropre', 'payeSale', 'payeItems',
-                  'lieuId', 'note', 'clotureParUid', 'clotureAt', 'updatedAt'])
+                  'lieuId', 'repartition', 'note', 'clotureParUid', 'clotureAt', 'updatedAt'])
             && prixOuNul(request.resource.data.recuPropre)
             && prixOuNul(request.resource.data.recuSale)
             && itemsValides(request.resource.data.recuItems)
@@ -1004,6 +1011,7 @@ service cloud.firestore {
             && prixOuNul(request.resource.data.payeSale)
             && itemsValides(request.resource.data.payeItems)
             && (request.resource.data.lieuId == null || request.resource.data.lieuId is string)
+            && repartitionValide(request.resource.data.get('repartition', []))
             && shortString(request.resource.data.note, 300)
             && request.resource.data.clotureParUid == request.auth.uid
             && request.resource.data.clotureAt == request.time
@@ -1011,6 +1019,107 @@ service cloud.firestore {
         );
 
       allow delete: if false;
+    }
+
+    // ---- Tablette : interface partagée avec des joueurs extérieurs au groupe ----
+    // Un joueur extérieur n'a qu'une fiche dans tabletteClients, jamais dans users : isValide() est faux pour lui,
+    // et tout le reste de la base lui est fermé. Il ne lit que l'état de la tablette, et les activités quand il
+    // est accepté et que la tablette est en ligne.
+
+    function clientAccepte() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/tabletteClients/$(request.auth.uid))
+        && get(/databases/$(database)/documents/tabletteClients/$(request.auth.uid)).data.statut == 'accepte';
+    }
+
+    // Doit rester aligné sur estEnLigne dans src/features/tablette/api.ts
+    function tabletteEnLigne() {
+      return exists(/databases/$(database)/documents/tablette/etat)
+        && get(/databases/$(database)/documents/tablette/etat).data.activee == true
+        && get(/databases/$(database)/documents/tablette/etat).data.ouverteJusqua is timestamp
+        && request.time < get(/databases/$(database)/documents/tablette/etat).data.ouverteJusqua;
+    }
+
+    // En ligne / offline : visible de tout compte connecté. Écrit par les Ballas : activation, désactivation,
+    // et l'heure de fermeture qui suit leur présence (jamais plus de 5 h devant).
+    match /tablette/{id} {
+      allow read: if signedIn() && id == 'etat';
+      allow create, update: if isValide()
+        && id == 'etat'
+        && request.resource.data.keys().hasOnly(['activee', 'ouverteJusqua', 'majParUid', 'majAt'])
+        && request.resource.data.keys().hasAll(['activee', 'ouverteJusqua', 'majParUid', 'majAt'])
+        && request.resource.data.activee is bool
+        && (
+          request.resource.data.ouverteJusqua == null
+          || (request.resource.data.ouverteJusqua is timestamp
+              && request.resource.data.ouverteJusqua <= request.time + duration.value(5, 'h'))
+        )
+        && request.resource.data.majParUid == request.auth.uid
+        && request.resource.data.majAt == request.time;
+      allow delete: if false;
+    }
+
+    // Code du lien d'invitation : sans lui, impossible de demander l'accès. Le changer coupe les nouvelles demandes.
+    match /tablettePrive/{id} {
+      allow read: if isValide();
+      allow create, update: if gereLeGroupe()
+        && id == 'config'
+        && request.resource.data.keys().hasOnly(['code', 'majAt'])
+        && request.resource.data.code is string
+        && request.resource.data.code.size() >= 8
+        && request.resource.data.code.size() <= 40
+        && request.resource.data.majAt == request.time;
+      allow delete: if false;
+    }
+
+    // Demandes d'accès des joueurs extérieurs, validées par les Ballas
+    match /tabletteClients/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || isValide());
+      allow list: if isValide();
+
+      // Le joueur demande l'accès pour lui-même, avec le code du lien ; jamais un compte qui a une fiche membre
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && !hasProfile()
+        && request.resource.data.keys().hasOnly(['nomRP', 'prenomRP', 'pseudo', 'statut', 'code', 'createdAt'])
+        && request.resource.data.keys().hasAll(['nomRP', 'prenomRP', 'pseudo', 'statut', 'code', 'createdAt'])
+        && request.resource.data.statut == 'en_attente'
+        && shortString(request.resource.data.nomRP, 30)
+        && request.resource.data.nomRP.size() > 0
+        && shortString(request.resource.data.prenomRP, 30)
+        && request.resource.data.prenomRP.size() > 0
+        && shortString(request.resource.data.pseudo, 30)
+        && exists(/databases/$(database)/documents/tablettePrive/config)
+        && request.resource.data.code == get(/databases/$(database)/documents/tablettePrive/config).data.code
+        && request.resource.data.createdAt == request.time;
+
+      // Accepter, refuser ou révoquer
+      allow update: if gereLeGroupe()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['statut', 'decideParUid', 'decideAt'])
+        && request.resource.data.statut in ['en_attente', 'accepte', 'refuse']
+        && request.resource.data.decideParUid == request.auth.uid
+        && request.resource.data.decideAt == request.time;
+
+      // Supprimer une demande permet au joueur d'en refaire une
+      allow delete: if gereLeGroupe();
+    }
+
+    // Activités de la tablette : gérées par les Ballas, vues par un joueur accepté quand la tablette est en ligne
+    match /tabletteActivites/{id} {
+      allow read: if isValide() || (clientAccepte() && tabletteEnLigne());
+      allow create: if isValide()
+        && request.resource.data.keys().hasOnly(['nom', 'active', 'createdAt'])
+        && request.resource.data.keys().hasAll(['nom', 'active', 'createdAt'])
+        && shortString(request.resource.data.nom, 60)
+        && request.resource.data.nom.size() > 0
+        && request.resource.data.active is bool
+        && request.resource.data.createdAt == request.time;
+      allow update: if isValide()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nom', 'active'])
+        && shortString(request.resource.data.nom, 60)
+        && request.resource.data.nom.size() > 0
+        && request.resource.data.active is bool;
+      allow delete: if isValide();
     }
 
     // ---- Tâches du groupe : lues et cochées par tous, gérées par les gradés ----

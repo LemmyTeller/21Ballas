@@ -3,9 +3,19 @@ import { Modal } from '../../components/Modal'
 import { SelecteurReference } from '../../components/SelecteurReference'
 import { Button, ErrorMessage, inputClass } from '../../components/ui'
 import { formatNombre, formatPrix } from '../../lib/format'
-import type { Article, Commande, Lieu, Reference } from '../../types'
+import type { Article, Commande, Lieu, Reference, Repartition } from '../../types'
 import { quantiteDans } from '../stock/useArticles'
-import { entreesSaisie, lignesDe, montantAttendu, titreCommande, validerCommande, variationsStock, type Cloture } from './api'
+import {
+  entreesSaisie,
+  lignesDe,
+  montantAttendu,
+  stockageParItem,
+  titreCommande,
+  validerCommande,
+  variationsStock,
+  type Cloture,
+} from './api'
+import { RecapStockage } from './RecapStockage'
 
 interface ItemEchange {
   reference: Reference
@@ -60,6 +70,9 @@ export function ValidationModal({
   const [recu, setRecu] = useState(() => reglementInitial(attendu.recuPropre, attendu.recuSale))
   const [paye, setPaye] = useState(() => reglementInitial(attendu.payePropre, attendu.payeSale))
   const [lieuId, setLieuId] = useState(lieux[0]?.id ?? '')
+  // Stockage multiple : une partie des items qui entrent est rangée dans d'autres lieux (les maisons, en général)
+  const [multiple, setMultiple] = useState(false)
+  const [repartition, setRepartition] = useState<Repartition[]>([])
   const [note, setNote] = useState('')
   const [envoi, setEnvoi] = useState(false)
   const [erreur, setErreur] = useState<string | null>(null)
@@ -72,6 +85,7 @@ export function ValidationModal({
     payeSale: montantSaisi(paye.sale),
     payeItems: versEchanges(paye.items),
     lieuId: lieuId || null,
+    repartition: multiple ? repartition : [],
     note,
   }
   const nom = (cle: string) => catalogue.find((r) => r.cle === cle)?.name ?? `Item ${cle}`
@@ -83,8 +97,18 @@ export function ValidationModal({
 
   const entrees = [...entreesSaisie(commande, cloture)]
 
+  // Items qui entrent, à répartir ; une part ne peut pas dépasser ce qui entre
+  const entrants = variations.filter((v) => v.delta > 0)
+  const depassements = multiple
+    ? entrants.filter((v) => reparti(repartition, v.reference) > v.delta).map((v) => nom(v.reference))
+    : []
+
   async function valider(e: FormEvent) {
     e.preventDefault()
+    if (depassements.length > 0) {
+      setErreur(`Plus de stockage que d’items reçus pour : ${depassements.join(', ')}.`)
+      return
+    }
     setEnvoi(true)
     setErreur(null)
     try {
@@ -128,7 +152,9 @@ export function ValidationModal({
         )}
 
         <label className="block space-y-1 text-sm">
-          <span className="text-zinc-400">Lieu dont le stock est mis à jour</span>
+          <span className="text-zinc-400">
+            {multiple ? 'Lieu principal : reçoit ce qui n’est pas réparti, et d’où partent les sorties' : 'Lieu dont le stock est mis à jour'}
+          </span>
           <select className={inputClass} value={lieuId} onChange={(e) => setLieuId(e.target.value)}>
             {lieux.map((l) => (
               <option key={l.id} value={l.id}>
@@ -139,7 +165,32 @@ export function ValidationModal({
           </select>
         </label>
 
-        {lieuId && variations.length > 0 && (
+        {entrants.length > 0 &&
+          (multiple ? (
+            <StockageMultiple
+              entrants={entrants}
+              lieux={lieux}
+              lieuPrincipal={lieux.find((l) => l.id === lieuId)?.nom ?? null}
+              repartition={repartition}
+              onChange={setRepartition}
+              nomItem={nom}
+              onFermer={() => {
+                setMultiple(false)
+                setRepartition([])
+              }}
+            />
+          ) : (
+            <Button variant="ghost" onClick={() => setMultiple(true)}>
+              Stockage multiple
+            </Button>
+          ))}
+
+        {multiple ? (
+          <div className="space-y-2">
+            <p className="text-sm text-zinc-400">Ce qui sera rangé, lieu par lieu</p>
+            <RecapStockage stockage={stockageParItem(commande, cloture)} lieux={lieux} nomItem={nom} />
+          </div>
+        ) : lieuId && variations.length > 0 && (
           <ul className="space-y-1 rounded-lg border border-zinc-800 bg-zinc-950 p-3 text-sm">
             {variations.map((v) => (
               <li key={v.reference} className="flex items-baseline justify-between gap-3">
@@ -300,6 +351,150 @@ function BlocReglement({
           + Item
         </Button>
       )}
+    </fieldset>
+  )
+}
+
+// Quantité d'un item déjà répartie dans d'autres lieux
+const reparti = (repartition: Repartition[], reference: string) =>
+  repartition.filter((p) => p.reference === reference).reduce((total, p) => total + p.quantite, 0)
+
+// Répartition des items qui entrent entre plusieurs lieux : pour chaque item, on ajoute des stockages
+// (un lieu et une quantité) ; ce qui reste va dans le lieu principal
+function StockageMultiple({
+  entrants,
+  lieux,
+  lieuPrincipal,
+  repartition,
+  onChange,
+  nomItem,
+  onFermer,
+}: {
+  entrants: { reference: string; delta: number }[]
+  lieux: Lieu[]
+  lieuPrincipal: string | null
+  repartition: Repartition[]
+  onChange: (repartition: Repartition[]) => void
+  nomItem: (cle: string) => string
+  onFermer: () => void
+}) {
+  // Item dont on saisit un stockage
+  const [ajout, setAjout] = useState<string | null>(null)
+  const [lieuId, setLieuId] = useState(lieux[0]?.id ?? '')
+  const [quantite, setQuantite] = useState('')
+  const [erreur, setErreur] = useState<string | null>(null)
+
+  function ouvrir(reference: string, reste: number) {
+    setAjout(reference)
+    setLieuId(lieux[0]?.id ?? '')
+    setQuantite(String(Math.max(0, reste)))
+    setErreur(null)
+  }
+
+  function ajouter(reference: string, reste: number) {
+    const q = Number(quantite)
+    if (!lieuId) return setErreur('Choisis un lieu.')
+    if (!Number.isInteger(q) || q < 1) return setErreur('Indique une quantité entière, au moins 1.')
+    if (q > reste) return setErreur(`Il ne reste que ${formatNombre(reste)} à ranger.`)
+    // Un même item dans un même lieu : les quantités s'additionnent
+    const existante = repartition.find((p) => p.reference === reference && p.lieuId === lieuId)
+    onChange(
+      existante
+        ? repartition.map((p) => (p === existante ? { ...p, quantite: p.quantite + q } : p))
+        : [...repartition, { reference, lieuId, quantite: q }],
+    )
+    setAjout(null)
+  }
+
+  return (
+    <fieldset className="space-y-3 rounded-lg border border-purple-800 p-3">
+      <legend className="px-1 text-sm font-medium text-zinc-100">Stockage multiple</legend>
+      <p className="text-xs text-zinc-500">
+        Range une partie des items reçus dans d’autres lieux. Ce qui n’est pas réparti va dans le lieu principal
+        {lieuPrincipal ? ` (${lieuPrincipal})` : ' ; sans lieu principal, il n’entre pas au stock'}.
+      </p>
+      {entrants.map(({ reference, delta }) => {
+        const parts = repartition.filter((p) => p.reference === reference)
+        const reste = delta - reparti(repartition, reference)
+        return (
+          <div key={reference} className="space-y-1.5 rounded-lg border border-zinc-800 bg-zinc-950 p-3 text-sm">
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="font-medium text-zinc-100">{nomItem(reference)}</span>
+              <span className="font-semibold text-emerald-400 tabular-nums">+{formatNombre(delta)}</span>
+            </div>
+            {parts.length > 0 && (
+              <ul className="divide-y divide-zinc-800">
+                {parts.map((p) => (
+                  <li key={p.lieuId} className="flex items-center gap-3 py-1">
+                    <span className="flex-1 text-zinc-300">
+                      {lieux.find((l) => l.id === p.lieuId)?.nom ?? 'Lieu supprimé'}
+                    </span>
+                    <span className="font-semibold text-zinc-100 tabular-nums">{formatNombre(p.quantite)}</span>
+                    <button
+                      type="button"
+                      aria-label={`Retirer le stockage dans ${lieux.find((l) => l.id === p.lieuId)?.nom ?? 'ce lieu'}`}
+                      className="text-zinc-500 hover:text-red-300"
+                      onClick={() => onChange(repartition.filter((x) => x !== p))}
+                    >
+                      ✕
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className={`text-xs ${reste < 0 ? 'text-red-400' : 'text-zinc-500'}`}>
+              {reste < 0
+                ? `${formatNombre(-reste)} de trop : retire un stockage.`
+                : reste === 0
+                  ? 'Tout est réparti.'
+                  : `Reste ${formatNombre(reste)} → ${lieuPrincipal ?? 'pas stocké'}`}
+            </p>
+            {ajout === reference ? (
+              <div className="space-y-2">
+                <div className="flex items-end gap-2">
+                  <label className="block flex-1 space-y-1">
+                    <span className="text-zinc-400">Lieu</span>
+                    <select className={inputClass} value={lieuId} onChange={(e) => setLieuId(e.target.value)}>
+                      {lieux.map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {l.nom}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block w-24 space-y-1">
+                    <span className="text-zinc-400">Quantité</span>
+                    <input
+                      type="number"
+                      className={inputClass}
+                      value={quantite}
+                      min={1}
+                      step={1}
+                      onChange={(e) => setQuantite(e.target.value)}
+                    />
+                  </label>
+                </div>
+                <ErrorMessage>{erreur}</ErrorMessage>
+                <div className="flex justify-end gap-2">
+                  <Button variant="ghost" onClick={() => setAjout(null)}>
+                    Annuler
+                  </Button>
+                  <Button onClick={() => ajouter(reference, reste)}>Ajouter</Button>
+                </div>
+              </div>
+            ) : (
+              reste > 0 && (
+                <Button variant="ghost" onClick={() => ouvrir(reference, reste)}>
+                  + Stockage
+                </Button>
+              )
+            )}
+          </div>
+        )
+      })}
+      <Button variant="ghost" onClick={onFermer}>
+        Revenir à un seul lieu
+      </Button>
     </fieldset>
   )
 }

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { estPresent } from '../../lib/presence'
 import type { Membre } from '../../types'
+import { prolongerTablette } from '../tablette/api'
 import { basculerPresence } from './api'
 
 // Entre deux prolongations, pour ne pas écrire à chaque clic
@@ -18,7 +19,10 @@ export function usePresenceActive({ uid, present, presenceAt }: Pick<Membre, 'ui
       if (maintenant - presenceAt.toMillis() < INTERVALLE_MS) return
       if (maintenant - derniereTentative.current < INTERVALLE_MS) return
       derniereTentative.current = maintenant
-      basculerPresence(uid, true).catch(() => {})
+      // La tablette en ligne reste ouverte au moins jusqu'à la fin de cette présence prolongée
+      basculerPresence(uid, true)
+        .then(() => prolongerTablette(uid))
+        .catch(() => {})
     }
 
     window.addEventListener('pointerdown', activite)

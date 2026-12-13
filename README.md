@@ -110,15 +110,16 @@ Supprimer un partenaire supprime sa grille.
 
 ## Accueil : saisie journalière et contrats
 
-**Saisie journalière** (bas de l'accueil, à gauche) : tout membre validé ajoute le butin du jour, item par item, dans le lieu choisi
+**Saisie journalière** (accueil, première colonne) : tout membre validé ajoute le butin du jour, item par item, dans le lieu choisi
 (le premier lieu par défaut). Chaque ajout s'additionne à la ligne du jour et monte le stock du lieu dans la même écriture.
 La journée commence à 3 h du matin, heure de Paris (`src/lib/journee.ts`) : il y a un document `saisies/{AAAA-MM-JJ}` par journée,
 donc la saisie repart de zéro à 3 h sans aucune tâche planifiée, et les documents des jours passés forment l'historique.
 Pour cela, tout membre validé peut modifier les quantités d'un article du Stock et créer un article non classé ;
 la catégorie et la suppression restent aux gradés.
 
-**Contrats en cours** (bas de l'accueil, à droite) : sommes que le groupe doit payer (`contrats` : libellé, montant, échéance, payé).
-Visibles par tous, gérés par Admin, N1 et N2. Vert : payé ; orange : échéance dans moins de 24 h ; rouge : délai dépassé.
+**Contrats en cours** (accueil, troisième colonne) : sommes que le groupe doit payer (`contrats` : libellé, montant, échéance, payé).
+Visibles par tous, gérés par Admin, N1 et N2. Chaque contrat affiche le nombre de jours avant son échéance (comptés en dates : « demain », « dans 3 jours »).
+Vert : payé ; orange : à payer demain ; rouge : à payer aujourd'hui, ou délai dépassé (« en retard de 2 jours »).
 Un contrat peut être hebdomadaire (`hebdo`) : `echeance` et `paye` portent alors sur l'échéance en cours, et une fois celle-ci payée
 et passée, celle de la semaine suivante devient due (`echeanceCourante` dans `src/features/contrats/api.ts`), sans tâche planifiée.
 
@@ -265,7 +266,36 @@ Mise à jour du stock à la validation, dans le lieu choisi (aucune si « Ne pas
 
 L'argent sale est l'item « Billet de 1$ » du catalogue (`REFERENCE_ARGENT_SALE`). L'argent propre n'est pas suivi dans le stock.
 Une quantité ne descend jamais sous zéro. Un item reçu qui n'était pas encore suivi entre au Stock dans « Sans catégorie ».
+
+**Stockage multiple** (bouton à la validation) : les items qui entrent peuvent être répartis entre plusieurs lieux, les maisons
+en général. Pour chaque item, on ajoute des stockages (un lieu, une quantité) ; ce qui n'est pas réparti va dans le lieu
+principal, d'où partent aussi les sorties. La répartition est gardée sur la commande (`repartition`) et l'historique
+affiche, par le bouton « Voir le stockage », ce qui a été rangé dans chaque lieu (`stockageParItem` dans
+`src/features/commerce/api.ts`).
+
 Une commande close n'est plus modifiable et aucune commande ne se supprime (collection `commandes`).
+
+## Tablette
+
+Interface partagée avec des **joueurs extérieurs** au groupe. Onglet **Tablette** côté Ballas ; lien d'invitation
+`/tablette?code=…` côté joueur.
+
+- **Isolation** : un joueur extérieur n'a qu'une fiche `tabletteClients/{uid}` (prénom RP, nom RP, pseudo facultatif, statut
+  `en_attente` / `accepte` / `refuse`), jamais de fiche `users`. `isValide()` est donc faux pour lui et les règles lui ferment
+  tout le reste de la base. Sur `/tablette`, un compte qui n'est pas membre validé ne voit que l'écran de la tablette
+  (`src/tablette/TabletteApp.tsx`), sans menu ; l'`AuthProvider` n'y crée jamais de demande de membre, et les règles refusent
+  une fiche `users` à un compte de la tablette (et inversement).
+- **Lien d'invitation** : le code vit dans `tablettePrive/config`, lisible par les seuls membres. Une demande d'accès doit
+  porter ce code ; le changer coupe les nouvelles demandes, sans toucher aux joueurs déjà acceptés.
+- **Validation** : les membres qui gèrent le groupe acceptent, refusent ou retirent l'accès ; supprimer une demande refusée
+  permet au joueur d'en refaire une.
+- **En ligne / offline** (`tablette/etat`, lisible par tout compte connecté) : un Ballas **présent** met la tablette en ligne.
+  `ouverteJusqua` suit la fin de présence du dernier Ballas présent : déclarer ou prolonger sa présence la repousse,
+  « Je ne suis plus présent » la recalcule sur les autres. Quand plus personne n'est présent, l'heure passe et la tablette
+  tombe offline toute seule, sans tâche planifiée ; elle ne se rallume que si un Ballas la remet en ligne
+  (`src/features/tablette/api.ts`, `tabletteEnLigne` dans `firestore.rules`).
+- **Activités** (`tabletteActivites`) : allumées ou éteintes par les membres ; un joueur accepté ne peut les lire que quand
+  la tablette est en ligne. Leur contenu reste à définir.
 
 ## Données personnelles
 
@@ -279,8 +309,9 @@ Deux réglages de confort sont gardés dans le `localStorage` du navigateur, pas
 
 - **Taille d'affichage** (Paramètres → Affichage) : 100, 90 ou 80 %, 90 % par défaut. Elle règle la taille de base de la page,
   et comme tout est dimensionné en `rem`, tout l'intranet suit.
-- **Disposition de l'accueil** (bouton « Disposition ») : les 7 emplacements sont fixes, les encarts échangent leurs places
-  par glisser-déposer ou en deux touches. Chaque encart a une largeur (Auto, Étroit, Moyen, Large) qui le suit quand il
+- **Disposition de l'accueil** (bouton « Disposition ») : les 9 emplacements sont fixes, répartis en quatre colonnes
+  empilées depuis le haut, dans une page de largeur bornée et centrée. Les encarts échangent leurs places
+  par glisser-déposer ou en deux touches. Tâches et Annonces ne dépassent pas la hauteur de l'écran : au-delà, elles défilent. Chaque encart a une largeur (Auto, Étroit, Moyen, Large) qui le suit quand il
   change de place. « Réinitialiser » rend la disposition et les largeurs d'origine.
 
 ## Présence
