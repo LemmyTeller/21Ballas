@@ -1,8 +1,14 @@
 import { GoogleAuthProvider, signInWithPopup, signOut, type User } from 'firebase/auth'
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Button, ErrorMessage, inputClass } from '../components/ui'
-import { demanderAcces, estEnLigne, nomClient } from '../features/tablette/api'
-import { ID_ACTIVITE_CAISSES } from '../features/tablette/caisses'
+import {
+  INTERVALLE_SIGNAL_MS,
+  demanderAcces,
+  estEnLigne,
+  nomClient,
+  signalerConnexion,
+} from '../features/tablette/api'
+import { ID_ACTIVITE_CAISSES, useCaissesPetiteMain } from '../features/tablette/caisses'
 import { Appareil, Batterie, IconeApp, Reseau } from './Appareil'
 import { CaissesPetiteMain } from './CaissesPetiteMain'
 import { useActivitesTablette, useEtatTablette, useMaDemande } from '../features/tablette/hooks'
@@ -52,7 +58,12 @@ function BarreEtat({ user }: { user: User | null }) {
         <button
           type="button"
           className="rounded-full px-2 py-0.5 text-zinc-400 hover:bg-white/10 hover:text-zinc-100"
-          onClick={() => signOut(auth)}
+          onClick={() =>
+            // Disparaît tout de suite de la liste des connectés (sans effet pour un compte pas encore accepté)
+            signalerConnexion(user.uid, false)
+              .catch(() => {})
+              .finally(() => signOut(auth))
+          }
         >
           Déconnexion
         </button>
@@ -236,7 +247,31 @@ function Demande({ uid }: { uid: string }) {
 }
 
 // Tablette d'un joueur accepté : écran verrouillé « Offline », ou l'écran d'accueil
+// Tant que la tablette d'une petite main acceptée est ouverte et visible, elle envoie un signe de vie :
+// les Ballas la voient dans la liste des petites mains connectées
+function useSignalConnexion(uid: string) {
+  useEffect(() => {
+    const envoyer = () => {
+      if (document.visibilityState === 'visible') signalerConnexion(uid, true).catch(() => {})
+    }
+    // Fermeture de la page : on tente de se retirer de la liste (sinon on en sort au bout de quelques minutes)
+    const quitter = () => {
+      signalerConnexion(uid, false).catch(() => {})
+    }
+    envoyer()
+    const intervalle = setInterval(envoyer, INTERVALLE_SIGNAL_MS)
+    document.addEventListener('visibilitychange', envoyer)
+    window.addEventListener('pagehide', quitter)
+    return () => {
+      clearInterval(intervalle)
+      document.removeEventListener('visibilitychange', envoyer)
+      window.removeEventListener('pagehide', quitter)
+    }
+  }, [uid])
+}
+
 function Ecran({ client }: { client: ClientTablette }) {
+  useSignalConnexion(client.id)
   const etat = useEtatTablette()
   const maintenant = useMaintenant(15_000)
 
@@ -255,11 +290,19 @@ function Ecran({ client }: { client: ClientTablette }) {
 // Monté seulement quand la tablette est en ligne : les règles refusent la lecture des activités sinon.
 function Accueil({ client }: { client: ClientTablette }) {
   const activites = useActivitesTablette()
-  const ouvertes = activites.data.filter((a) => a.active).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'))
+  const allumees = activites.data.filter((a) => a.active).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'))
   // Application ouverte ; elle se referme d'elle-même si son activité est éteinte
   const [ouverte, setOuverte] = useState<string | null>(null)
 
-  if (ouverte === ID_ACTIVITE_CAISSES && ouvertes.some((a) => a.id === ID_ACTIVITE_CAISSES)) {
+  // L'activité Caisses n'est en cours que s'il y a une caisse à prendre, ou une que la petite main suit déjà
+  const caissesAllumees = allumees.some((a) => a.id === ID_ACTIVITE_CAISSES)
+  const caisses = useCaissesPetiteMain(client.id, caissesAllumees)
+  const caissesEnCours =
+    caisses.disponibles.length + caisses.miennes.filter((c) => c.statut === 'en_cours').length
+  const ouvertes = allumees.filter((a) => a.id !== ID_ACTIVITE_CAISSES || caissesEnCours > 0)
+  const chargement = activites.loading || caisses.loading
+
+  if (ouverte === ID_ACTIVITE_CAISSES && caissesAllumees) {
     return <CaissesPetiteMain client={client} onRetour={() => setOuverte(null)} />
   }
 
@@ -267,19 +310,29 @@ function Accueil({ client }: { client: ClientTablette }) {
     <div className="flex flex-1 flex-col gap-8 pt-6">
       <div>
         <p className="text-2xl font-semibold text-zinc-50">Salut {client.pseudo || client.prenomRP}</p>
-        <p className="text-sm text-zinc-400">
-          {ouvertes.length === 0
-            ? 'Aucune application ouverte pour le moment.'
-            : `${ouvertes.length} application${ouvertes.length > 1 ? 's' : ''} disponible${ouvertes.length > 1 ? 's' : ''}`}
-        </p>
+        {!chargement && ouvertes.length > 0 && (
+          <p className="text-sm text-zinc-400">
+            {`${ouvertes.length} application${ouvertes.length > 1 ? 's' : ''} disponible${ouvertes.length > 1 ? 's' : ''}`}
+          </p>
+        )}
       </div>
       <ErrorMessage>{activites.error}</ErrorMessage>
-      {ouvertes.length > 0 && (
+      {/* Tablette en ligne mais aucune activité allumée : on le dit au milieu de l'écran */}
+      {!chargement && ouvertes.length === 0 && (
+        <div className="flex flex-1 items-center justify-center pb-12">
+          <p className="rounded-2xl border border-white/10 bg-black/45 px-8 py-5 text-lg font-medium text-zinc-300 backdrop-blur">
+            Pas d’activité en cours
+          </p>
+        </div>
+      )}
+      {!chargement && ouvertes.length > 0 && (
         <ul className="grid grid-cols-3 gap-x-4 gap-y-6 sm:grid-cols-5 lg:grid-cols-6">
           {ouvertes.map((a) => (
             <IconeApp
               key={a.id}
               nom={a.nom}
+              // Caisses : le nombre de caisses disponibles
+              badge={a.id === ID_ACTIVITE_CAISSES ? caisses.disponibles.length : 0}
               // Seules les activités intégrées ont une application pour le moment
               onOuvrir={a.id === ID_ACTIVITE_CAISSES ? () => setOuverte(a.id) : undefined}
             />

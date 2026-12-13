@@ -535,6 +535,8 @@ export interface ClientTablette {
   createdAt: Timestamp | null
   decideParUid?: string
   decideAt?: Timestamp | null
+  // Dernier signe de vie de sa tablette (renouvelé tant qu'elle est ouverte) ; null : déconnecté
+  vuAt?: Timestamp | null
 }
 
 // État public de la tablette (`tablette/etat`). En ligne tant qu'elle est activée et que `ouverteJusqua`

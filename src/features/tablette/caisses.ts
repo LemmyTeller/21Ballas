@@ -97,14 +97,16 @@ export async function caisseRecuperee(id: string): Promise<void> {
 }
 
 // Ce qu'une petite main a le droit de lire : les caisses disponibles, et les siennes. Les règles ne filtrent pas,
-// d'où deux requêtes, chacune limitée à ce qu'elle peut voir.
-export function useCaissesPetiteMain(uid: string) {
+// d'où deux requêtes, chacune limitée à ce qu'elle peut voir. `actif` : false tant que l'activité est éteinte (les
+// règles refuseraient la lecture), et rien n'est écouté.
+export function useCaissesPetiteMain(uid: string, actif = true) {
   const [disponibles, setDisponibles] = useState<CaisseTablette[]>([])
   const [miennes, setMiennes] = useState<CaisseTablette[]>([])
   const [chargees, setChargees] = useState({ disponibles: false, miennes: false })
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
+    if (!actif) return
     const col = collection(db, 'tabletteCaisses')
     const lire = (cle: 'disponibles' | 'miennes', ranger: (c: CaisseTablette[]) => void) => [
       (snap: { docs: { id: string; data: () => DocumentData }[] }) => {
@@ -118,7 +120,8 @@ export function useCaissesPetiteMain(uid: string) {
       onSnapshot(query(col, where('clientUid', '==', uid)), ...lire('miennes', setMiennes)),
     ]
     return () => arreter.forEach((a) => a())
-  }, [uid])
+  }, [uid, actif])
 
+  if (!actif) return { disponibles: [], miennes: [], loading: false, error: null }
   return { disponibles, miennes, loading: !chargees.disponibles || !chargees.miennes, error }
 }

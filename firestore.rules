@@ -1093,12 +1093,23 @@ service cloud.firestore {
         && request.resource.data.code == get(/databases/$(database)/documents/tablettePrive/config).data.code
         && request.resource.data.createdAt == request.time;
 
-      // Accepter, refuser ou révoquer
-      allow update: if gereLeGroupe()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['statut', 'decideParUid', 'decideAt'])
-        && request.resource.data.statut in ['en_attente', 'accepte', 'refuse']
-        && request.resource.data.decideParUid == request.auth.uid
-        && request.resource.data.decideAt == request.time;
+      allow update: if
+        // Accepter, refuser ou révoquer
+        (
+          gereLeGroupe()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['statut', 'decideParUid', 'decideAt'])
+          && request.resource.data.statut in ['en_attente', 'accepte', 'refuse']
+          && request.resource.data.decideParUid == request.auth.uid
+          && request.resource.data.decideAt == request.time
+        )
+        // Signe de vie de la tablette d'un joueur accepté (liste des petites mains connectées), ou déconnexion
+        || (
+          signedIn()
+          && request.auth.uid == uid
+          && resource.data.statut == 'accepte'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['vuAt'])
+          && (request.resource.data.vuAt == request.time || request.resource.data.vuAt == null)
+        );
 
       // Supprimer une demande permet au joueur d'en refaire une
       allow delete: if gereLeGroupe();

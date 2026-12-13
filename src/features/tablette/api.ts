@@ -110,6 +110,17 @@ export async function demanderAcces(
   })
 }
 
+// Signe de vie de la tablette d'une petite main : elle compte comme connectée tant qu'il est récent
+export const INTERVALLE_SIGNAL_MS = 60_000
+export const DELAI_CONNECTE_MS = 3 * 60_000
+
+export async function signalerConnexion(uid: string, connecte: boolean): Promise<void> {
+  await updateDoc(doc(db, 'tabletteClients', uid), { vuAt: connecte ? serverTimestamp() : null })
+}
+
+export const estConnecte = (client: { vuAt?: Timestamp | null }, maintenant: number) =>
+  !!client.vuAt && maintenant - client.vuAt.toMillis() < DELAI_CONNECTE_MS
+
 export async function deciderClient(id: string, statut: StatutClientTablette, acteurUid: string): Promise<void> {
   await updateDoc(doc(db, 'tabletteClients', id), { statut, decideParUid: acteurUid, decideAt: serverTimestamp() })
 }

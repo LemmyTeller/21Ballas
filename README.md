@@ -289,6 +289,9 @@ Interface partagée avec des **joueurs extérieurs** au groupe. Onglet **Tablett
   porter ce code ; le changer coupe les nouvelles demandes, sans toucher aux joueurs déjà acceptés.
 - **Validation** : les membres qui gèrent le groupe acceptent, refusent ou retirent l'accès ; supprimer une demande refusée
   permet au joueur d'en refaire une.
+- **Petites mains connectées** : tant que sa tablette est ouverte et visible, un joueur accepté renouvelle `vuAt` sur sa
+  fiche chaque minute (`useSignalConnexion`) ; il est compté connecté pendant 3 minutes après le dernier signe de vie, et
+  « Déconnexion » le retire tout de suite. La liste s'affiche sous l'état, sur l'écran d'accueil de l'onglet Tablette.
 - **En ligne / offline** (`tablette/etat`, lisible par tout compte connecté) : un Ballas **présent** met la tablette en ligne.
   `ouverteJusqua` suit la fin de présence du dernier Ballas présent : déclarer ou prolonger sa présence la repousse,
   « Je ne suis plus présent » la recalcule sur les autres. Quand plus personne n'est présent, l'heure passe et la tablette

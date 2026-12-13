@@ -6,6 +6,7 @@ import {
   basculerActivite,
   creerActivite,
   deciderClient,
+  estConnecte,
   estEnLigne,
   finDesPresences,
   lienTablette,
@@ -30,7 +31,7 @@ const heure = (t: number) => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-
 type AppBallas = 'joueurs' | 'activites' | 'caisses' | 'invitation'
 
 const TITRES: Record<AppBallas, string> = {
-  joueurs: 'Joueurs extérieurs',
+  joueurs: 'Petite Main',
   activites: 'Activités',
   caisses: 'Caisses',
   invitation: 'Invitation',
@@ -99,10 +100,11 @@ export function Tablette() {
               <p className="text-sm text-zinc-400">Ce que voient les joueurs extérieurs, et ce qu’on leur ouvre.</p>
             </div>
             <Etat moi={membre} membres={valides} action={action} />
+            <Connectees clients={clients.data} maintenant={maintenant} />
           </div>
           <ul className="grid grid-cols-3 gap-x-4 gap-y-6 pt-2 sm:grid-cols-4">
             <IconeApp
-              nom="Joueurs"
+              nom="Petite Main"
               badge={clients.data.filter((c) => c.statut === 'en_attente').length}
               onOuvrir={() => setOuverte('joueurs')}
             />
@@ -131,6 +133,30 @@ export function Tablette() {
 }
 
 type Action = (promesse: Promise<void>) => void
+
+// Petites mains dont la tablette est ouverte en ce moment (signe de vie récent)
+function Connectees({ clients, maintenant }: { clients: ClientTablette[]; maintenant: number }) {
+  const connectees = clients
+    .filter((c) => c.statut === 'accepte' && estConnecte(c, maintenant))
+    .sort((a, b) => nomClient(a).localeCompare(nomClient(b), 'fr'))
+
+  return (
+    <Panneau title={`Petites mains connectées (${connectees.length})`}>
+      {connectees.length === 0 ? (
+        <p className="text-sm text-zinc-500">Aucune petite main sur la tablette en ce moment.</p>
+      ) : (
+        <ul className="space-y-1.5">
+          {connectees.map((c) => (
+            <li key={c.id} className="flex items-center gap-2 text-sm text-zinc-100">
+              <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-emerald-400" />
+              <span className="truncate">{nomClient(c)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panneau>
+  )
+}
 
 function Etat({ moi, membres, action }: { moi: Membre; membres: Membre[]; action: Action }) {
   const etat = useEtatTablette()
@@ -257,7 +283,7 @@ function Joueurs({
     (b.createdAt?.toMillis() ?? Infinity) - (a.createdAt?.toMillis() ?? Infinity)
   const groupes = [
     { titre: 'Demandes en attente', statut: 'en_attente' as const },
-    { titre: 'Joueurs acceptés', statut: 'accepte' as const },
+    { titre: 'Acceptées', statut: 'accepte' as const },
     { titre: 'Refusés', statut: 'refuse' as const },
   ]
 

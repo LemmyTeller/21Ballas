@@ -1406,6 +1406,15 @@ describe('tablette', () => {
     await assertSucceeds(setDoc(doc(dbDe('noir'), 'tablette', 'etat'), etat('noir', false, null)))
   })
 
+  it('un joueur accepté signale que sa tablette est ouverte, et rien d’autre', async () => {
+    await assertSucceeds(updateDoc(doc(dbDe('accepte'), 'tabletteClients', 'accepte'), { vuAt: serverTimestamp() }))
+    await assertSucceeds(updateDoc(doc(dbDe('accepte'), 'tabletteClients', 'accepte'), { vuAt: null }))
+    await assertFails(updateDoc(doc(dbDe('accepte'), 'tabletteClients', 'accepte'), { vuAt: new Date(2099, 0, 1) }))
+    await assertFails(updateDoc(doc(dbDe('accepte'), 'tabletteClients', 'accepte'), { statut: 'en_attente' }))
+    await assertFails(updateDoc(doc(dbDe('refuse'), 'tabletteClients', 'refuse'), { vuAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(dbDe('accepte'), 'tabletteClients', 'refuse'), { vuAt: serverTimestamp() }))
+  })
+
   it('les membres valident les joueurs et gèrent les activités', async () => {
     const decision = (uid: string, statut: string) => ({ statut, decideParUid: uid, decideAt: serverTimestamp() })
     await assertFails(updateDoc(doc(dbDe('accepte'), 'tabletteClients', 'refuse'), decision('accepte', 'accepte')))

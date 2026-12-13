@@ -8,6 +8,15 @@ export interface VersionEntry {
 // À chaque montée de version : ajouter une entrée en tête et reporter le numéro dans package.json.
 export const CHANGELOG: VersionEntry[] = [
   {
+    version: '2.1.0',
+    date: '2026-12-13',
+    changements: [
+      'Tablette : l’application Joueurs devient « Petite Main ».',
+      'Sous l’état de la tablette, la liste des petites mains connectées en ce moment.',
+      'Tablette des petites mains : l’icône Caisses n’apparaît que s’il y a une caisse à prendre (ou une qu’on suit déjà), avec le nombre de caisses disponibles. Sans activité en cours, l’écran affiche « Pas d’activité en cours ».',
+    ],
+  },
+  {
     version: '2.0.0',
     date: '2026-12-13',
     changements: [
