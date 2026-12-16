@@ -84,14 +84,17 @@ export function useCaisses() {
 
 // ---- Côté petite main ----
 
-export async function prendreCaisse(id: string, uid: string): Promise<void> {
-  await updateDoc(caisse(id), { statut: 'en_cours', clientUid: uid, prisAt: serverTimestamp() })
+// En un geste : la petite main touche la caisse sur la carte, elle est à elle et récupérée
+export async function recupererCaisse(id: string, uid: string): Promise<void> {
+  await updateDoc(caisse(id), {
+    statut: 'recuperee',
+    clientUid: uid,
+    prisAt: serverTimestamp(),
+    recupereeAt: serverTimestamp(),
+  })
 }
 
-export async function lacherCaisse(id: string): Promise<void> {
-  await updateDoc(caisse(id), { statut: 'disponible', clientUid: null, prisAt: null })
-}
-
+// Caisse prise avec l'ancienne étape « Je suis dessus » (statut en_cours) : on la valide récupérée
 export async function caisseRecuperee(id: string): Promise<void> {
   await updateDoc(caisse(id), { statut: 'recuperee', recupereeAt: serverTimestamp() })
 }

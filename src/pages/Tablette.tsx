@@ -21,7 +21,7 @@ import { ID_ACTIVITE_CAISSES, ajouterActiviteCaisses, useCaisses } from '../feat
 import { CaissesBallas } from '../features/tablette/CaissesBallas'
 import { useActivitesTablette, useClientsTablette, useConfigTablette, useEtatTablette } from '../features/tablette/hooks'
 import { estPresent, useMaintenant } from '../lib/presence'
-import { estValide, formatDate, peutGererLeGroupe } from '../lib/roles'
+import { estValide, formatDate } from '../lib/roles'
 import { Appareil, Batterie, EnteteApp, IconeApp, Panneau, Reseau } from '../tablette/Appareil'
 import type { ClientTablette, Membre } from '../types'
 
@@ -122,7 +122,7 @@ export function Tablette() {
           <EnteteApp titre={TITRES[ouverte]} onRetour={() => setOuverte(null)} />
           {ouverte === 'joueurs' && <Joueurs moi={membre} clients={clients} action={action} />}
           {ouverte === 'activites' && <Activites action={action} />}
-          {ouverte === 'invitation' && <Lien peutGerer={peutGererLeGroupe(membre)} action={action} />}
+          {ouverte === 'invitation' && <Lien action={action} />}
           {ouverte === 'caisses' && (
             <CaissesBallas moiUid={membre.uid} clients={clients.data} action={action} bloquage={bloquageCaisses} />
           )}
@@ -214,7 +214,8 @@ function Etat({ moi, membres, action }: { moi: Membre; membres: Membre[]; action
   )
 }
 
-function Lien({ peutGerer, action }: { peutGerer: boolean; action: Action }) {
+// Tout membre crée ou change le lien
+function Lien({ action }: { action: Action }) {
   const config = useConfigTablette()
   const [copie, setCopie] = useState(false)
   const lien = config.data ? lienTablette(config.data.code) : null
@@ -248,21 +249,19 @@ function Lien({ peutGerer, action }: { peutGerer: boolean; action: Action }) {
           ) : (
             <p className="text-sm text-zinc-500">Pas encore de lien.</p>
           )}
-          {peutGerer && (
-            <Button
-              variant="ghost"
-              onClick={() => {
-                if (
-                  !lien ||
-                  window.confirm('Changer le lien ? L’ancien ne permettra plus de demander l’accès. Les joueurs déjà acceptés gardent le leur.')
-                ) {
-                  action(regenererCode())
-                }
-              }}
-            >
-              {lien ? 'Changer le lien' : 'Créer le lien'}
-            </Button>
-          )}
+          <Button
+            variant="ghost"
+            onClick={() => {
+              if (
+                !lien ||
+                window.confirm('Changer le lien ? L’ancien ne permettra plus de demander l’accès. Les joueurs déjà acceptés gardent le leur.')
+              ) {
+                action(regenererCode())
+              }
+            }}
+          >
+            {lien ? 'Changer le lien' : 'Créer le lien'}
+          </Button>
         </div>
       )}
     </Panneau>
@@ -278,7 +277,6 @@ function Joueurs({
   clients: ReturnType<typeof useClientsTablette>
   action: Action
 }) {
-  const peutGerer = peutGererLeGroupe(moi)
   const parDate = (a: ClientTablette, b: ClientTablette) =>
     (b.createdAt?.toMillis() ?? Infinity) - (a.createdAt?.toMillis() ?? Infinity)
   const groupes = [
@@ -311,15 +309,15 @@ function Joueurs({
                           <p className="truncate text-sm font-medium text-zinc-100">{nomClient(c)}</p>
                           <p className="text-xs text-zinc-500">Demande du {formatDate(c.createdAt, true)}</p>
                         </div>
-                        {peutGerer && statut !== 'accepte' && (
+                        {statut !== 'accepte' && (
                           <Button onClick={() => action(deciderClient(c.id, 'accepte', moi.uid))}>Accepter</Button>
                         )}
-                        {peutGerer && statut === 'en_attente' && (
+                        {statut === 'en_attente' && (
                           <Button variant="danger" onClick={() => action(deciderClient(c.id, 'refuse', moi.uid))}>
                             Refuser
                           </Button>
                         )}
-                        {peutGerer && statut === 'accepte' && (
+                        {statut === 'accepte' && (
                           <Button
                             variant="danger"
                             onClick={() => {
@@ -331,7 +329,7 @@ function Joueurs({
                             Retirer l’accès
                           </Button>
                         )}
-                        {peutGerer && statut === 'refuse' && (
+                        {statut === 'refuse' && (
                           <Button
                             variant="ghost"
                             title="Le joueur pourra refaire une demande"

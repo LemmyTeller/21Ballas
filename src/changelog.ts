@@ -8,6 +8,14 @@ export interface VersionEntry {
 // À chaque montée de version : ajouter une entrée en tête et reporter le numéro dans package.json.
 export const CHANGELOG: VersionEntry[] = [
   {
+    version: '2.3.0',
+    date: '2026-12-16',
+    changements: [
+      'Tablette des petites mains : plus d’étape « Je suis dessus ». On touche une caisse sur la carte une fois récupérée, et elle disparaît.',
+      'Tablette : tous les membres (Masques compris) se servent de toutes ses fonctions, y compris valider les petites mains et changer le lien d’invitation, quel que soit leur grade.',
+    ],
+  },
+  {
     version: '2.2.0',
     date: '2026-12-13',
     changements: [

@@ -1490,14 +1490,21 @@ describe('tablette : caisses', () => {
     await assertFails(getDocs(collection(dbDe('pm'), 'pointsCarte')))
   })
 
-  it('une petite main prend une caisse, y renonce ou la déclare récupérée', async () => {
+  it('une petite main touche une caisse : récupérée en un geste', async () => {
     const ref = doc(dbDe('pm'), 'tabletteCaisses', 'libre')
-    await assertFails(updateDoc(ref, { statut: 'en_cours', clientUid: 'pm2', prisAt: serverTimestamp() }))
+    const recup = (uid: string) => ({
+      statut: 'recuperee',
+      clientUid: uid,
+      prisAt: serverTimestamp(),
+      recupereeAt: serverTimestamp(),
+    })
+    // Plus d'étape « Je suis dessus »
+    await assertFails(updateDoc(ref, { statut: 'en_cours', clientUid: 'pm', prisAt: serverTimestamp() }))
+    await assertFails(updateDoc(ref, recup('pm2')))
     await assertFails(updateDoc(ref, { statut: 'recuperee', recupereeAt: serverTimestamp() }))
-    await assertSucceeds(updateDoc(ref, { statut: 'en_cours', clientUid: 'pm', prisAt: serverTimestamp() }))
-    await assertSucceeds(updateDoc(ref, { statut: 'disponible', clientUid: null, prisAt: null }))
-    await assertSucceeds(updateDoc(ref, { statut: 'en_cours', clientUid: 'pm', prisAt: serverTimestamp() }))
-    await assertSucceeds(updateDoc(ref, { statut: 'recuperee', recupereeAt: serverTimestamp() }))
+    await assertSucceeds(updateDoc(ref, recup('pm')))
+    // Déjà récupérée : ni la reprendre, ni la remettre disponible
+    await assertFails(updateDoc(ref, { statut: 'disponible', clientUid: null, prisAt: null, recupereeAt: null }))
     // La caisse d'une autre petite main n'est pas à elle
     await assertFails(
       updateDoc(doc(dbDe('pm'), 'tabletteCaisses', 'autre'), { statut: 'recuperee', recupereeAt: serverTimestamp() }),
@@ -1512,7 +1519,12 @@ describe('tablette : caisses', () => {
     const col = collection(dbDe('pm'), 'tabletteCaisses')
     await assertFails(getDocs(query(col, where('statut', '==', 'disponible'))))
     await assertFails(
-      updateDoc(doc(dbDe('pm'), 'tabletteCaisses', 'libre'), { statut: 'en_cours', clientUid: 'pm', prisAt: serverTimestamp() }),
+      updateDoc(doc(dbDe('pm'), 'tabletteCaisses', 'libre'), {
+        statut: 'recuperee',
+        clientUid: 'pm',
+        prisAt: serverTimestamp(),
+        recupereeAt: serverTimestamp(),
+      }),
     )
   })
 })

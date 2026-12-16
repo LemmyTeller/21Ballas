@@ -1022,6 +1022,8 @@ service cloud.firestore {
     }
 
     // ---- Tablette : interface partagée avec des joueurs extérieurs au groupe ----
+    // Tout membre validé (Masques compris) se sert de toute la tablette, quel que soit son grade : ces règles utilisent
+    // isValide(), jamais gereLeGroupe(), pour ne pas suivre une future répartition des droits par grade.
     // Un joueur extérieur n'a qu'une fiche dans tabletteClients, jamais dans users : isValide() est faux pour lui,
     // et tout le reste de la base lui est fermé. Il ne lit que l'état de la tablette, et les activités quand il
     // est accepté et que la tablette est en ligne.
@@ -1062,7 +1064,7 @@ service cloud.firestore {
     // Code du lien d'invitation : sans lui, impossible de demander l'accès. Le changer coupe les nouvelles demandes.
     match /tablettePrive/{id} {
       allow read: if isValide();
-      allow create, update: if gereLeGroupe()
+      allow create, update: if isValide()
         && id == 'config'
         && request.resource.data.keys().hasOnly(['code', 'majAt'])
         && request.resource.data.code is string
@@ -1096,7 +1098,7 @@ service cloud.firestore {
       allow update: if
         // Accepter, refuser ou révoquer
         (
-          gereLeGroupe()
+          isValide()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['statut', 'decideParUid', 'decideAt'])
           && request.resource.data.statut in ['en_attente', 'accepte', 'refuse']
           && request.resource.data.decideParUid == request.auth.uid
@@ -1112,7 +1114,7 @@ service cloud.firestore {
         );
 
       // Supprimer une demande permet au joueur d'en refaire une
-      allow delete: if gereLeGroupe();
+      allow delete: if isValide();
     }
 
     // Activités de la tablette : gérées par les Ballas, vues par un joueur accepté quand la tablette est en ligne
@@ -1184,24 +1186,17 @@ service cloud.firestore {
         || (
           caissesOuvertes()
           && (
-            // La petite main prend la caisse en charge
+            // La petite main touche une caisse disponible : elle l'a récupérée, en un geste
             (
               resource.data.statut == 'disponible'
-              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['statut', 'clientUid', 'prisAt'])
-              && request.resource.data.statut == 'en_cours'
+              && request.resource.data.diff(resource.data).affectedKeys()
+                   .hasOnly(['statut', 'clientUid', 'prisAt', 'recupereeAt'])
+              && request.resource.data.statut == 'recuperee'
               && request.resource.data.clientUid == request.auth.uid
               && request.resource.data.prisAt == request.time
+              && request.resource.data.recupereeAt == request.time
             )
-            // Elle y renonce
-            || (
-              resource.data.statut == 'en_cours'
-              && resource.data.clientUid == request.auth.uid
-              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['statut', 'clientUid', 'prisAt'])
-              && request.resource.data.statut == 'disponible'
-              && request.resource.data.clientUid == null
-              && request.resource.data.prisAt == null
-            )
-            // Elle l'a récupérée
+            // Caisse prise avec l'ancienne étape « Je suis dessus » : elle la valide récupérée
             || (
               resource.data.statut == 'en_cours'
               && resource.data.clientUid == request.auth.uid
