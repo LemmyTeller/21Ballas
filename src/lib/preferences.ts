@@ -42,6 +42,33 @@ export function enregistrerTaille(taille: Taille) {
   appliquerTaille(taille)
 }
 
+// ---- Neige (thème d'hiver) ----
+
+const CLE_NEIGE = 'ballas.neige'
+const EVENEMENT_NEIGE = 'ballas:neige'
+
+// Allumée par défaut : on la coupe dans Paramètres › Affichage
+export const lireNeige = () => lire(CLE_NEIGE) !== 'non'
+
+export function enregistrerNeige(active: boolean) {
+  ecrire(CLE_NEIGE, active ? null : 'non')
+  window.dispatchEvent(new Event(EVENEMENT_NEIGE))
+}
+
+// Prévient la neige affichée quand le réglage change (ici ou dans un autre onglet) ; renvoie de quoi arrêter d'écouter
+export function ecouterNeige(rappel: (active: boolean) => void): () => void {
+  const changer = () => rappel(lireNeige())
+  const stockage = (e: StorageEvent) => {
+    if (e.key === CLE_NEIGE) changer()
+  }
+  window.addEventListener(EVENEMENT_NEIGE, changer)
+  window.addEventListener('storage', stockage)
+  return () => {
+    window.removeEventListener(EVENEMENT_NEIGE, changer)
+    window.removeEventListener('storage', stockage)
+  }
+}
+
 // ---- Menu rétracté ----
 
 const CLE_MENU = 'ballas.menu'

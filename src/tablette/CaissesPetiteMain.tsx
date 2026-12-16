@@ -5,6 +5,8 @@ import {
   STATUTS_CAISSE,
   caisseRecuperee,
   contenuCaisse,
+  formatMinuteur,
+  restantCaisse,
   recupererCaisse,
   useCaissesPetiteMain,
 } from '../features/tablette/caisses'
@@ -14,7 +16,7 @@ import { EnteteApp } from './Appareil'
 // Application Caisses de la tablette : la carte des caisses à récupérer. On touche une caisse une fois récupérée :
 // elle disparaît de la carte et les Ballas la voient récupérée.
 export function CaissesPetiteMain({ client, onRetour }: { client: ClientTablette; onRetour: () => void }) {
-  const { disponibles, miennes, loading, error } = useCaissesPetiteMain(client.id)
+  const { disponibles, miennes, maintenant, loading, error } = useCaissesPetiteMain(client.id)
   const [erreur, setErreur] = useState<string | null>(null)
   // Caisses touchées dont l'écriture n'est pas encore confirmée : retirées de la carte tout de suite
   const [enEnvoi, setEnEnvoi] = useState<string[]>([])
@@ -32,15 +34,19 @@ export function CaissesPetiteMain({ client, onRetour }: { client: ClientTablette
   )
   const recuperees = miennes.filter((c) => c.statut === 'recuperee').length
 
-  const marqueurs: Marqueur[] = visibles.map((c) => ({
-    id: c.id,
-    x: c.x,
-    y: c.y,
-    couleur: STATUTS_CAISSE.disponible.couleur,
-    titre: c.note ? `${contenuCaisse(c)} · ${c.note}` : contenuCaisse(c),
-    etiquette: '',
-    accent: false,
-  }))
+  const marqueurs: Marqueur[] = visibles.map((c) => {
+    // Temps restant pour la récupérer, sous le point ; dernière minute mise en avant
+    const restant = c.statut === 'disponible' ? restantCaisse(c, maintenant) : null
+    return {
+      id: c.id,
+      x: c.x,
+      y: c.y,
+      couleur: STATUTS_CAISSE.disponible.couleur,
+      titre: c.note ? `${contenuCaisse(c)} · ${c.note}` : contenuCaisse(c),
+      etiquette: restant === null ? '' : formatMinuteur(restant),
+      accent: restant !== null && restant < 60_000,
+    }
+  })
 
   function recuperer(id: string) {
     const caisse = visibles.find((c) => c.id === id)

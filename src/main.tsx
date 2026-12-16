@@ -106,9 +106,11 @@ if (import.meta.env.DEV && new URLSearchParams(location.search).get('apercu') ==
 } else if (isConfigured) {
   // Import différé : Firebase ne doit pas s'initialiser sans configuration
   const { default: App } = await import('./App.tsx')
+  const { Neige } = await import('./components/Neige.tsx')
   root.render(
     <StrictMode>
       <App />
+      <Neige />
     </StrictMode>,
   )
 } else {

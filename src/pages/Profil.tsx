@@ -7,7 +7,7 @@ import { useLieux } from '../features/gestion/useLieux'
 import { useVehicules } from '../features/gestion/useVehicules'
 import { VehiculeModal } from '../features/gestion/VehiculeModal'
 import { ProfilForm } from '../features/members/ProfilForm'
-import { TAILLES, enregistrerTaille, lireTaille } from '../lib/preferences'
+import { TAILLES, enregistrerNeige, enregistrerTaille, lireNeige, lireTaille } from '../lib/preferences'
 import type { Vehicule } from '../types'
 
 // Page Paramètres : tout ce que le joueur saisit lui-même, relu ensuite dans l'onglet Gestion
@@ -18,6 +18,7 @@ export function Profil() {
   // `null` : fenêtre fermée ; `{}` : ajout ; `{ vehicule }` : modification
   const [fenetre, setFenetre] = useState<{ vehicule?: Vehicule } | null>(null)
   const [taille, setTaille] = useState(lireTaille)
+  const [neige, setNeige] = useState(lireNeige)
 
   const miens = vehicules.data
     .filter((v) => v.proprietaireUid === membre.uid)
@@ -65,6 +66,18 @@ export function Profil() {
             Taille de tout l’intranet. Réglage gardé dans ce navigateur, comme la disposition de l’accueil.
           </p>
         </div>
+        <label className="mt-4 flex cursor-pointer items-center gap-3 text-sm text-zinc-200">
+          <input
+            type="checkbox"
+            className="size-4 accent-purple-600"
+            checked={neige}
+            onChange={(e) => {
+              enregistrerNeige(e.target.checked)
+              setNeige(e.target.checked)
+            }}
+          />
+          Neige qui tombe (thème d’hiver)
+        </label>
       </Card>
 
       <Card title="Mes véhicules" action={<Button onClick={() => setFenetre({})}>+ Ajouter un véhicule</Button>}>

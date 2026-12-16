@@ -1,8 +1,10 @@
 import { GoogleAuthProvider, signInWithPopup, signOut, type User } from 'firebase/auth'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { Modal } from '../components/Modal'
 import { Button, ErrorMessage, inputClass } from '../components/ui'
 import {
   INTERVALLE_SIGNAL_MS,
+  changerPseudo,
   demanderAcces,
   estEnLigne,
   nomClient,
@@ -54,6 +56,7 @@ function BarreEtat({ user }: { user: User | null }) {
       {/* L'état n'est lisible qu'une fois connecté */}
       {user && <ReseauEnDirect maintenant={maintenant} />}
       <Batterie />
+      {user && <Reglages uid={user.uid} />}
       {user && (
         <button
           type="button"
@@ -69,6 +72,84 @@ function BarreEtat({ user }: { user: User | null }) {
         </button>
       )}
     </>
+  )
+}
+
+// Roue dentée de la barre d'état : les réglages de la petite main (son pseudo pour le moment)
+function Reglages({ uid }: { uid: string }) {
+  const demande = useMaDemande(uid)
+  const [ouvert, setOuvert] = useState(false)
+  const client = demande.data
+  // Seulement une fois la demande envoyée, et tant qu'elle n'est pas refusée
+  if (!client || client.statut === 'refuse') return null
+
+  return (
+    <>
+      <button
+        type="button"
+        aria-label="Paramètres"
+        title="Paramètres"
+        className="rounded-full p-1 text-zinc-400 hover:bg-white/10 hover:text-zinc-100"
+        onClick={() => setOuvert(true)}
+      >
+        <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M10.3 4.3c.4-1.7 3-1.7 3.4 0a1.7 1.7 0 0 0 2.6 1.1c1.5-.9 3.3.8 2.4 2.4a1.7 1.7 0 0 0 1 2.5c1.8.4 1.8 3 0 3.4a1.7 1.7 0 0 0-1 2.6c.9 1.5-.9 3.3-2.4 2.4a1.7 1.7 0 0 0-2.6 1c-.4 1.8-3 1.8-3.4 0a1.7 1.7 0 0 0-2.5-1c-1.6.9-3.3-.9-2.4-2.4a1.7 1.7 0 0 0-1.1-2.6c-1.7-.4-1.7-3 0-3.4a1.7 1.7 0 0 0 1.1-2.5c-.9-1.6.8-3.3 2.4-2.4a1.7 1.7 0 0 0 2.5-1.1Z"
+          />
+          <circle cx="12" cy="12" r="3" />
+        </svg>
+      </button>
+      {ouvert && <FenetreReglages client={client} onClose={() => setOuvert(false)} />}
+    </>
+  )
+}
+
+function FenetreReglages({ client, onClose }: { client: ClientTablette; onClose: () => void }) {
+  const [pseudo, setPseudo] = useState(client.pseudo)
+  const [envoi, setEnvoi] = useState(false)
+  const [erreur, setErreur] = useState<string | null>(null)
+
+  function valider(e: FormEvent) {
+    e.preventDefault()
+    setEnvoi(true)
+    setErreur(null)
+    changerPseudo(client.id, pseudo)
+      .then(onClose)
+      .catch(() => setErreur('Impossible d’enregistrer. Réessaie.'))
+      .finally(() => setEnvoi(false))
+  }
+
+  return (
+    <Modal title="Paramètres" onClose={onClose}>
+      <form onSubmit={valider} className="space-y-3">
+        <p className="text-sm text-zinc-400">
+          {client.prenomRP} {client.nomRP}
+        </p>
+        <label className="block space-y-1 text-sm">
+          <span className="text-zinc-400">Pseudo (facultatif)</span>
+          <input
+            className={inputClass}
+            value={pseudo}
+            maxLength={30}
+            placeholder={client.prenomRP}
+            autoFocus
+            onChange={(e) => setPseudo(e.target.value)}
+          />
+          <span className="block text-xs text-zinc-500">Vide : la tablette t’appelle par ton prénom RP.</span>
+        </label>
+        <ErrorMessage>{erreur}</ErrorMessage>
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose}>
+            Annuler
+          </Button>
+          <Button type="submit" disabled={envoi || pseudo.trim() === client.pseudo}>
+            Enregistrer
+          </Button>
+        </div>
+      </form>
+    </Modal>
   )
 }
 

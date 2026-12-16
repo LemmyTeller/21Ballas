@@ -12,6 +12,7 @@ import {
   type DocumentData,
 } from 'firebase/firestore'
 import { useEffect, useState } from 'react'
+import { useMaintenant } from '../../lib/presence'
 import { REFERENCE_GRAINE } from '../../lib/carte'
 import { db } from '../../lib/firebase'
 import { useCollection } from '../../lib/useCollection'
@@ -34,6 +35,28 @@ export const STATUTS_CAISSE: Record<StatutCaisse, { label: string; couleur: stri
 }
 
 const caisse = (id: string) => doc(db, 'tabletteCaisses', id)
+
+// ---- Minuteur ----
+
+// Une caisse posée n'est récupérable que pendant 10 minutes. Doit rester aligné sur firestore.rules
+export const DUREE_CAISSE_MIN = 10
+const DUREE_CAISSE_MS = DUREE_CAISSE_MIN * 60_000
+
+// Millisecondes restantes ; null : caisse sans minuteur (posée avant lui), ou écriture pas encore confirmée
+export function restantCaisse(c: Pick<CaisseTablette, 'lanceeAt'>, maintenant: number): number | null {
+  if (!c.lanceeAt) return null
+  return Math.max(0, c.lanceeAt.toMillis() + DUREE_CAISSE_MS - maintenant)
+}
+
+// Disponible mais plus récupérable : elle disparaît des deux tablettes, et les Ballas la suppriment
+export const estExpiree = (c: Pick<CaisseTablette, 'statut' | 'lanceeAt'>, maintenant: number) =>
+  c.statut === 'disponible' && restantCaisse(c, maintenant) === 0
+
+// 9:05
+export function formatMinuteur(ms: number): string {
+  const secondes = Math.ceil(ms / 1000)
+  return `${Math.floor(secondes / 60)}:${String(secondes % 60).padStart(2, '0')}`
+}
 
 // ---- Côté Ballas ----
 
@@ -63,12 +86,19 @@ export async function creerCaisse(
     recupereeAt: null,
     creeParUid: uid,
     createdAt: serverTimestamp(),
+    lanceeAt: serverTimestamp(),
   })
 }
 
-// La caisse repart pour toutes les petites mains (prise en charge abandonnée, ou erreur)
+// La caisse repart pour toutes les petites mains, pour 10 nouvelles minutes (temps écoulé, erreur…)
 export async function remettreDisponible(id: string): Promise<void> {
-  await updateDoc(caisse(id), { statut: 'disponible', clientUid: null, prisAt: null, recupereeAt: null })
+  await updateDoc(caisse(id), {
+    statut: 'disponible',
+    clientUid: null,
+    prisAt: null,
+    recupereeAt: null,
+    lanceeAt: serverTimestamp(),
+  })
 }
 
 export async function supprimerCaisse(id: string): Promise<void> {
@@ -125,6 +155,15 @@ export function useCaissesPetiteMain(uid: string, actif = true) {
     return () => arreter.forEach((a) => a())
   }, [uid, actif])
 
-  if (!actif) return { disponibles: [], miennes: [], loading: false, error: null }
-  return { disponibles, miennes, loading: !chargees.disponibles || !chargees.miennes, error }
+  // Chaque seconde : le compte à rebours, et les caisses dont le temps est écoulé quittent la carte
+  const maintenant = useMaintenant(1000)
+
+  if (!actif) return { disponibles: [], miennes: [], maintenant, loading: false, error: null }
+  return {
+    disponibles: disponibles.filter((c) => !estExpiree(c, maintenant)),
+    miennes,
+    maintenant,
+    loading: !chargees.disponibles || !chargees.miennes,
+    error,
+  }
 }

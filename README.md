@@ -289,6 +289,8 @@ Interface partagée avec des **joueurs extérieurs** au groupe. Onglet **Tablett
   porter ce code ; le changer coupe les nouvelles demandes, sans toucher aux joueurs déjà acceptés.
 - **Validation** : les membres qui gèrent le groupe acceptent, refusent ou retirent l'accès ; supprimer une demande refusée
   permet au joueur d'en refaire une.
+- **Paramètres du joueur** : la roue dentée de la barre d'état lui permet de changer son pseudo (et seulement lui), tant
+  que sa demande n'est pas refusée.
 - **Petites mains connectées** : tant que sa tablette est ouverte et visible, un joueur accepté renouvelle `vuAt` sur sa
   fiche chaque minute (`useSignalConnexion`) ; il est compté connecté pendant 3 minutes après le dernier signe de vie, et
   « Déconnexion » le retire tout de suite. La liste s'affiche sous l'état, sur l'écran d'accueil de l'onglet Tablette.
@@ -306,7 +308,9 @@ Interface partagée avec des **joueurs extérieurs** au groupe. Onglet **Tablett
   des caisses à récupérer (`tabletteCaisses` : position, 10 Graines de Weed par défaut, note). Sur la tablette, l'application
   Caisses montre la carte : une petite main touche une caisse une fois récupérée, et elle disparaît de sa carte (un seul
   geste, `disponible` → `recuperee`, à son nom). Le statut `en_cours` ne sert plus qu'aux caisses prises avec l'ancienne
-  étape « je suis dessus », qu'elle valide de la même façon. Les Ballas remettent une caisse disponible,
+  étape « je suis dessus », qu'elle valide de la même façon. **Minuteur** : une caisse n'est récupérable que 10 minutes
+  après sa pose (`lanceeAt`, imposé par les règles) ; passé ce délai elle disparaît des deux tablettes, et la première
+  tablette de Ballas ouverte la supprime. Tant qu'elle est en jeu, un Ballas peut la relancer pour 10 minutes. Les Ballas remettent une caisse disponible,
   la clôturent ou la suppriment. Une petite main ne lit que les caisses disponibles et les siennes (deux requêtes,
   `useCaissesPetiteMain`), et seulement quand la tablette est en ligne et l'activité allumée. Les caisses ne sont pas des
   points de l'onglet Map : `pointsCarte` reste fermé aux joueurs extérieurs.
@@ -323,6 +327,9 @@ Deux réglages de confort sont gardés dans le `localStorage` du navigateur, pas
 
 - **Taille d'affichage** (Paramètres → Affichage) : 100, 90 ou 80 %, 90 % par défaut. Elle règle la taille de base de la page,
   et comme tout est dimensionné en `rem`, tout l'intranet suit.
+- **Neige** (Paramètres → Affichage, allumée par défaut) : thème d'hiver, des flocons dessinés sur un canvas par-dessus
+  toute l'appli, tablettes comprises, sans capter les clics (`src/components/Neige.tsx`). Absente si le système demande
+  de réduire les animations.
 - **Disposition de l'accueil** (bouton « Disposition ») : les 10 emplacements sont fixes, répartis en quatre colonnes
   empilées depuis le haut, dans une page de largeur bornée et centrée. Les encarts échangent leurs places
   par glisser-déposer ou en deux touches. Tâches et Annonces ne dépassent pas la hauteur de l'écran : au-delà, elles défilent. Chaque encart a une largeur (Auto, Étroit, Moyen, Large) qui le suit quand il

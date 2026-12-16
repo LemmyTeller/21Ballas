@@ -1406,6 +1406,17 @@ describe('tablette', () => {
     await assertSucceeds(setDoc(doc(dbDe('noir'), 'tablette', 'etat'), etat('noir', false, null)))
   })
 
+  it('un joueur change son pseudo, et seulement le sien', async () => {
+    await assertSucceeds(updateDoc(doc(dbDe('accepte'), 'tabletteClients', 'accepte'), { pseudo: 'Le Rapide' }))
+    await assertSucceeds(updateDoc(doc(dbDe('accepte'), 'tabletteClients', 'accepte'), { pseudo: '' }))
+    await assertFails(updateDoc(doc(dbDe('accepte'), 'tabletteClients', 'accepte'), { pseudo: 'x'.repeat(31) }))
+    await assertFails(
+      updateDoc(doc(dbDe('accepte'), 'tabletteClients', 'accepte'), { pseudo: 'Rapide', nomRP: 'Autre' }),
+    )
+    await assertFails(updateDoc(doc(dbDe('refuse'), 'tabletteClients', 'refuse'), { pseudo: 'Rapide' }))
+    await assertFails(updateDoc(doc(dbDe('accepte'), 'tabletteClients', 'refuse'), { pseudo: 'Rapide' }))
+  })
+
   it('un joueur accepté signale que sa tablette est ouverte, et rien d’autre', async () => {
     await assertSucceeds(updateDoc(doc(dbDe('accepte'), 'tabletteClients', 'accepte'), { vuAt: serverTimestamp() }))
     await assertSucceeds(updateDoc(doc(dbDe('accepte'), 'tabletteClients', 'accepte'), { vuAt: null }))
@@ -1475,8 +1486,10 @@ describe('tablette : caisses', () => {
   })
 
   it('un membre pose une caisse ; une petite main ne peut pas', async () => {
-    const nouvelle = { ...caisse('disponible', null), createdAt: serverTimestamp() }
+    const nouvelle = { ...caisse('disponible', null), createdAt: serverTimestamp(), lanceeAt: serverTimestamp() }
     await assertSucceeds(setDoc(doc(dbDe('noir'), 'tabletteCaisses', 'n1'), nouvelle))
+    // Le minuteur part forcément de la pose
+    await assertFails(setDoc(doc(dbDe('noir'), 'tabletteCaisses', 'n4'), { ...nouvelle, lanceeAt: new Date(2099, 0, 1) }))
     await assertFails(setDoc(doc(dbDe('pm'), 'tabletteCaisses', 'n2'), { ...nouvelle, creeParUid: 'pm' }))
     await assertFails(setDoc(doc(dbDe('noir'), 'tabletteCaisses', 'n3'), { ...nouvelle, statut: 'en_cours' }))
   })
@@ -1488,6 +1501,28 @@ describe('tablette : caisses', () => {
     await assertFails(getDocs(col))
     await assertFails(getDoc(doc(dbDe('pm'), 'tabletteCaisses', 'autre')))
     await assertFails(getDocs(collection(dbDe('pm'), 'pointsCarte')))
+  })
+
+  it('une caisse dont les 10 minutes sont écoulées ne se récupère plus', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore()
+      await setDoc(doc(db, 'tabletteCaisses', 'vieille'), {
+        ...caisse('disponible', null),
+        lanceeAt: new Date(Date.now() - 11 * 60_000),
+      })
+      await setDoc(doc(db, 'tabletteCaisses', 'fraiche'), {
+        ...caisse('disponible', null),
+        lanceeAt: new Date(Date.now() - 2 * 60_000),
+      })
+    })
+    const recup = { statut: 'recuperee', clientUid: 'pm', prisAt: serverTimestamp(), recupereeAt: serverTimestamp() }
+    await assertFails(updateDoc(doc(dbDe('pm'), 'tabletteCaisses', 'vieille'), recup))
+    await assertSucceeds(updateDoc(doc(dbDe('pm'), 'tabletteCaisses', 'fraiche'), recup))
+    // Un Ballas la relance pour 10 minutes
+    await assertSucceeds(
+      updateDoc(doc(dbDe('noir'), 'tabletteCaisses', 'vieille'), { lanceeAt: serverTimestamp() }),
+    )
+    await assertSucceeds(updateDoc(doc(dbDe('pm'), 'tabletteCaisses', 'vieille'), recup))
   })
 
   it('une petite main touche une caisse : récupérée en un geste', async () => {

@@ -1111,6 +1111,14 @@ service cloud.firestore {
           && resource.data.statut == 'accepte'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['vuAt'])
           && (request.resource.data.vuAt == request.time || request.resource.data.vuAt == null)
+        )
+        // Le joueur change son pseudo (roue dentée de sa tablette), tant que sa demande n'est pas refusée
+        || (
+          signedIn()
+          && request.auth.uid == uid
+          && resource.data.statut in ['en_attente', 'accepte']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pseudo'])
+          && shortString(request.resource.data.pseudo, 30)
         );
 
       // Supprimer une demande permet au joueur d'en refaire une
@@ -1149,7 +1157,7 @@ service cloud.firestore {
 
     function caisseValide(data) {
       return data.keys().hasOnly(['x', 'y', 'reference', 'quantite', 'note', 'statut', 'clientUid', 'prisAt',
-                                  'recupereeAt', 'creeParUid', 'createdAt'])
+                                  'recupereeAt', 'creeParUid', 'createdAt', 'lanceeAt'])
         && data.keys().hasAll(['x', 'y', 'reference', 'quantite', 'note', 'statut', 'clientUid', 'prisAt',
                                'recupereeAt', 'creeParUid', 'createdAt'])
         && data.x is number && data.x >= 0 && data.x <= 1
@@ -1158,7 +1166,14 @@ service cloud.firestore {
         && data.quantite is int && data.quantite >= 1 && data.quantite <= 10000
         && shortString(data.note, 200)
         && data.statut in ['disponible', 'en_cours', 'recuperee']
-        && (data.clientUid == null || data.clientUid is string);
+        && (data.clientUid == null || data.clientUid is string)
+        // Départ du minuteur ; absent sur les caisses posées avant lui
+        && (!('lanceeAt' in data) || data.lanceeAt == null || data.lanceeAt is timestamp);
+    }
+
+    // Une caisse n'est récupérable que 10 minutes après sa pose ou sa relance (DUREE_CAISSE_MIN dans le code)
+    function caisseDansLesTemps(data) {
+      return !('lanceeAt' in data) || data.lanceeAt == null || request.time < data.lanceeAt + duration.value(10, 'm');
     }
 
     match /tabletteCaisses/{id} {
@@ -1173,7 +1188,8 @@ service cloud.firestore {
         && request.resource.data.prisAt == null
         && request.resource.data.recupereeAt == null
         && request.resource.data.creeParUid == request.auth.uid
-        && request.resource.data.createdAt == request.time;
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.lanceeAt == request.time;
 
       allow update: if
         // Ballas : déplacer, corriger, remettre disponible
@@ -1189,6 +1205,7 @@ service cloud.firestore {
             // La petite main touche une caisse disponible : elle l'a récupérée, en un geste
             (
               resource.data.statut == 'disponible'
+              && caisseDansLesTemps(resource.data)
               && request.resource.data.diff(resource.data).affectedKeys()
                    .hasOnly(['statut', 'clientUid', 'prisAt', 'recupereeAt'])
               && request.resource.data.statut == 'recuperee'

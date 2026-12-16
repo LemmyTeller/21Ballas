@@ -576,4 +576,7 @@ export interface CaisseTablette {
   recupereeAt: Timestamp | null
   creeParUid: string
   createdAt: Timestamp | null
+  // Départ des 10 minutes pendant lesquelles une petite main peut la récupérer (pose, ou relance par un Ballas).
+  // Absent sur les caisses posées avant le minuteur : pas de limite
+  lanceeAt?: Timestamp | null
 }

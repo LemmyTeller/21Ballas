@@ -110,6 +110,11 @@ export async function demanderAcces(
   })
 }
 
+// La petite main change son pseudo (vide : on l'appelle par son prénom RP)
+export async function changerPseudo(uid: string, pseudo: string): Promise<void> {
+  await updateDoc(doc(db, 'tabletteClients', uid), { pseudo: pseudo.trim().slice(0, 30) })
+}
+
 // Signe de vie de la tablette d'une petite main : elle compte comme connectée tant qu'il est récent
 export const INTERVALLE_SIGNAL_MS = 60_000
 export const DELAI_CONNECTE_MS = 3 * 60_000

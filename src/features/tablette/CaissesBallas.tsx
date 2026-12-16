@@ -1,15 +1,20 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Modal } from '../../components/Modal'
 import { Button, Chargement, ErrorMessage, inputClass } from '../../components/ui'
+import { useMaintenant } from '../../lib/presence'
 import { formatDate } from '../../lib/roles'
 import type { CaisseTablette, ClientTablette } from '../../types'
 import { Carte, type Marqueur } from '../carte/Carte'
 import { nomClient } from './api'
 import {
   CONTENU_CAISSE,
+  DUREE_CAISSE_MIN,
   STATUTS_CAISSE,
   contenuCaisse,
   creerCaisse,
+  estExpiree,
+  formatMinuteur,
+  restantCaisse,
   remettreDisponible,
   supprimerCaisse,
   useCaisses,
@@ -29,30 +34,56 @@ export function CaissesBallas({
   bloquage: { message: string; bouton?: { label: string; onClick: () => void } } | null
 }) {
   const caisses = useCaisses()
+  // Chaque seconde, pour le compte à rebours des caisses disponibles
+  const maintenant = useMaintenant(1000)
+
+  // Temps écoulé : la caisse disparaît (time out). La première tablette de Ballas ouverte qui le voit la supprime ;
+  // en attendant, elle est déjà masquée partout
+  const expirees = caisses.data.filter((c) => estExpiree(c, maintenant))
+  const suppressionsLancees = useRef(new Set<string>())
+  useEffect(() => {
+    for (const c of expirees) {
+      if (suppressionsLancees.current.has(c.id)) continue
+      suppressionsLancees.current.add(c.id)
+      // Un autre Ballas a pu la supprimer avant : rien à signaler
+      supprimerCaisse(c.id).catch(() => {})
+    }
+  }, [expirees])
+  const enJeu = caisses.data.filter((c) => !estExpiree(c, maintenant))
   // true : le prochain clic sur la carte pose une caisse
   const [pose, setPose] = useState(false)
   const [nouvelle, setNouvelle] = useState<{ x: number; y: number } | null>(null)
   const [ficheId, setFicheId] = useState<string | null>(null)
-  const fiche = caisses.data.find((c) => c.id === ficheId)
+  const fiche = enJeu.find((c) => c.id === ficheId)
 
   const nomDe = (c: CaisseTablette) => {
     const client = clients.find((x) => x.id === c.clientUid)
     return client ? nomClient(client) : 'Petite main inconnue'
   }
 
-  const marqueurs: Marqueur[] = caisses.data.map((c) => ({
-    id: c.id,
-    x: c.x,
-    y: c.y,
-    couleur: STATUTS_CAISSE[c.statut].couleur,
-    titre: `${contenuCaisse(c)} · ${STATUTS_CAISSE[c.statut].label}${c.clientUid ? ` · ${nomDe(c)}` : ''}`,
-    etiquette: c.statut === 'disponible' ? '' : STATUTS_CAISSE[c.statut].label,
-    accent: c.statut === 'recuperee',
-  }))
+  // État affiché, avec le temps restant d'une caisse disponible
+  const etatDe = (c: CaisseTablette) => {
+    const restant = c.statut === 'disponible' ? restantCaisse(c, maintenant) : null
+    return { ...STATUTS_CAISSE[c.statut], minuteur: restant === null ? null : formatMinuteur(restant) }
+  }
+
+  const marqueurs: Marqueur[] = enJeu.map((c) => {
+    const etat = etatDe(c)
+    return {
+      id: c.id,
+      x: c.x,
+      y: c.y,
+      couleur: etat.couleur,
+      titre: `${contenuCaisse(c)} · ${etat.label}${c.clientUid ? ` · ${nomDe(c)}` : ''}`,
+      // Sous le point : le temps restant, sinon l'état (rien pour une caisse disponible sans minuteur)
+      etiquette: etat.minuteur ?? (c.statut === 'disponible' ? '' : etat.label),
+      accent: c.statut === 'recuperee',
+    }
+  })
 
   // Ce qui demande une action d'abord : récupérées (à clôturer), puis en cours, puis disponibles
   const ORDRE = { recuperee: 0, en_cours: 1, disponible: 2 }
-  const liste = [...caisses.data].sort(
+  const liste = [...enJeu].sort(
     (a, b) => ORDRE[a.statut] - ORDRE[b.statut] || (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0),
   )
 
@@ -74,7 +105,7 @@ export function CaissesBallas({
         <p className="flex-1 text-sm text-zinc-400">
           {pose
             ? 'Clique sur la carte à l’endroit de la caisse.'
-            : 'Les petites mains voient les caisses disponibles quand la tablette est en ligne et l’activité Caisses allumée.'}
+            : `Une caisse posée reste ${DUREE_CAISSE_MIN} minutes sur la tablette des petites mains, quand elle est en ligne et l’activité Caisses allumée.`}
         </p>
         <Button variant={pose ? 'ghost' : 'primary'} onClick={() => setPose(!pose)}>
           {pose ? 'Annuler' : '+ Caisse'}
@@ -111,15 +142,18 @@ export function CaissesBallas({
                     <span
                       aria-hidden="true"
                       className="mt-1 size-2.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: STATUTS_CAISSE[c.statut].couleur }}
+                      style={{ backgroundColor: etatDe(c).couleur }}
                     />
                     <span className="min-w-0 flex-1">
                       <span className="block text-zinc-100">{contenuCaisse(c)}</span>
-                      <span className={`block text-xs ${STATUTS_CAISSE[c.statut].texte}`}>
-                        {STATUTS_CAISSE[c.statut].label}
+                      <span className={`block text-xs ${etatDe(c).texte}`}>
+                        {etatDe(c).label}
                         {c.clientUid && ` · ${nomDe(c)}`}
                       </span>
                     </span>
+                    {etatDe(c).minuteur && (
+                      <span className="text-xs font-medium text-purple-200 tabular-nums">{etatDe(c).minuteur}</span>
+                    )}
                   </button>
                 </li>
               ))}
@@ -142,8 +176,14 @@ export function CaissesBallas({
           <dl className="space-y-1 text-sm">
             <div className="flex justify-between gap-3">
               <dt className="text-zinc-400">État</dt>
-              <dd className={STATUTS_CAISSE[fiche.statut].texte}>{STATUTS_CAISSE[fiche.statut].label}</dd>
+              <dd className={etatDe(fiche).texte}>{etatDe(fiche).label}</dd>
             </div>
+            {fiche.statut === 'disponible' && restantCaisse(fiche, maintenant) !== null && (
+              <div className="flex justify-between gap-3">
+                <dt className="text-zinc-400">Temps restant</dt>
+                <dd className="text-zinc-100 tabular-nums">{formatMinuteur(restantCaisse(fiche, maintenant) ?? 0)}</dd>
+              </div>
+            )}
             {fiche.clientUid && (
               <div className="flex justify-between gap-3">
                 <dt className="text-zinc-400">Petite main</dt>
@@ -174,17 +214,16 @@ export function CaissesBallas({
             )}
           </dl>
           <div className="flex flex-wrap justify-end gap-2 pt-2">
-            {fiche.statut !== 'disponible' && (
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  action(remettreDisponible(fiche.id))
-                  setFicheId(null)
-                }}
-              >
-                Remettre disponible
-              </Button>
-            )}
+            {/* Remet la caisse en jeu pour 10 nouvelles minutes */}
+            <Button
+              variant="ghost"
+              onClick={() => {
+                action(remettreDisponible(fiche.id))
+                setFicheId(null)
+              }}
+            >
+              {fiche.statut === 'disponible' ? `Relancer ${DUREE_CAISSE_MIN} min` : 'Remettre disponible'}
+            </Button>
             <Button
               variant={fiche.statut === 'recuperee' ? 'primary' : 'danger'}
               onClick={() => {

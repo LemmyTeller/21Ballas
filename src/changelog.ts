@@ -8,6 +8,15 @@ export interface VersionEntry {
 // À chaque montée de version : ajouter une entrée en tête et reporter le numéro dans package.json.
 export const CHANGELOG: VersionEntry[] = [
   {
+    version: '2.4.0',
+    date: '2026-12-16',
+    changements: [
+      'Thème d’hiver : de petits flocons de neige tombent sur l’intranet et les tablettes. Se coupe dans Paramètres › Affichage.',
+      'Tablette des petites mains : une roue dentée dans la barre du haut pour changer son pseudo.',
+      'Caisses : une caisse posée reste 10 minutes sur la tablette des petites mains, avec un compte à rebours sous le point. Passé ce délai, elle disparaît des deux tablettes. Un Ballas peut la relancer pour 10 minutes tant qu’elle est en jeu.',
+    ],
+  },
+  {
     version: '2.3.0',
     date: '2026-12-16',
     changements: [
