@@ -327,7 +327,7 @@ Deux réglages de confort sont gardés dans le `localStorage` du navigateur, pas
 
 - **Taille d'affichage** (Paramètres → Affichage) : 100, 90 ou 80 %, 90 % par défaut. Elle règle la taille de base de la page,
   et comme tout est dimensionné en `rem`, tout l'intranet suit.
-- **Neige** (Paramètres → Affichage, allumée par défaut) : thème d'hiver, des flocons dessinés sur un canvas par-dessus
+- **Neige** (Paramètres → Affichage, allumée par défaut) : thème d'hiver, des feuilles vertes aux reflets mauves un peu givrées et quelques flocons, dessinés sur un canvas par-dessus
   toute l'appli, tablettes comprises, sans capter les clics (`src/components/Neige.tsx`). Absente si le système demande
   de réduire les animations.
 - **Disposition de l'accueil** (bouton « Disposition ») : les 10 emplacements sont fixes, répartis en quatre colonnes

@@ -8,6 +8,13 @@ export interface VersionEntry {
 // À chaque montée de version : ajouter une entrée en tête et reporter le numéro dans package.json.
 export const CHANGELOG: VersionEntry[] = [
   {
+    version: '2.5.0',
+    date: '2026-12-16',
+    changements: [
+      'Thème d’hiver : de petites feuilles vertes aux reflets mauves, un peu givrées, tombent avec quelques flocons.',
+    ],
+  },
+  {
     version: '2.4.0',
     date: '2026-12-16',
     changements: [
